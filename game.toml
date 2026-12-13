@@ -1,0 +1,21 @@
+# Configuração do psxrecomp para Koudelka (RASCUNHO).
+# Os nomes dos campos seguem a documentação do psxrecomp
+# (docs/config_schema.md) e serão validados quando o framework for integrado.
+
+[game]
+title  = "Koudelka"
+region = "USA"
+# Caminhos relativos à raiz do repositório; os arquivos ficam fora do git.
+disc = [
+  "Disc/Koudelka (USA) (Disc 1).chd",
+  "Disc/Koudelka (USA) (Disc 2).chd",
+  "Disc/Koudelka (USA) (Disc 3).chd",
+  "Disc/Koudelka (USA) (Disc 4).chd",
+]
+# serial = "SLUS-xxxxx"   # preencher após `kdtool info`
+
+[runtime]
+bios_hle = true
+
+[widescreen]
+enabled = false

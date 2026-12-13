@@ -1,0 +1,59 @@
+# ---------------------------------------------------------------
+# NUNCA versionar dados do jogo. Este repositório só contém código
+# e configuração; tudo que vem do disco é gerado localmente.
+# ---------------------------------------------------------------
+
+# Imagens de disco do usuário
+Disc/
+*.chd
+*.bin
+*.cue
+*.iso
+*.img
+*.ccd
+*.sub
+*.mds
+*.mdf
+*.sbi
+*.ecm
+*.pbp
+
+# BIOS do PlayStation
+*.BIN
+SCPH*
+
+# Executáveis e arquivos extraídos do disco
+extracted/
+SLUS_*
+SCUS_*
+*.EXE
+*.exe
+*.dll
+
+# Código C gerado pelo recompilador (deriva do executável original)
+generated/
+
+# Builds
+build/
+out/
+cmake-build-*/
+*.o
+*.obj
+*.a
+*.lib
+*.pdb
+*.ilk
+
+# Saves, logs e capturas locais
+memcards/
+*.mcd
+*.log
+overlay_captures.json
+
+# Editores / SO
+.vs/
+.vscode/
+.idea/
+*.swp
+Thumbs.db
+.DS_Store
