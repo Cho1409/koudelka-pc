@@ -125,6 +125,19 @@ Execução sem janela por 5.400 frames (90 s), capturando a cada 300:
 - O pedido de troca da própria história (fim do disco 1) ainda não foi testado:
   precisa de um save perto do fim do disco.
 
+## Memory card e jogo além da abertura
+
+- Cartões em `card1.mcd`/`card2.mcd` (128 KB, formato padrão) na pasta do
+  executável, ou em `--memcard-dir`. O cartão novo já sai formatado.
+- CONTINUE → Load → "Memory Card slot 1": o jogo verifica o cartão ("Checking...")
+  e volta sem erro (cartão vazio). Leitura OK.
+- Jogado pelo servidor de debug (`set_input`): primeira batalha vencida (menu
+  Action/Move/Wait, ataque, itens e magia recebidos), exploração do primeiro
+  cenário e menu de campo (Heal/Status/Equip/Items/Map/Formation/Read/Config).
+- **Gravar ainda não testado**: o jogo só salva em salas com [S] antes do nome
+  (Temporary Save, botão Círculo). Não cheguei a uma por automação.
+- Automação: no campo, o jogo precisa de ~20 quadros de botão pressionado.
+
 ## Próximos passos
 
 1. Localizar no EXE o carregador de overlays (referências às strings
