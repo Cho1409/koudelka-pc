@@ -33,6 +33,7 @@
 #include <algorithm>
 #include <functional>
 #include <array>
+#include <chrono>
 #include "store.hpp"
 #include "install.hpp"
 #include "tinyfiledialogs.h"
@@ -460,9 +461,9 @@ static void handle_capture(const SDL_Event& e) {
 }
 
 // ---------------------------------------------------------------- páginas
-enum Page { PG_HOME, PG_DISCS, PG_SAVES, PG_VIDEO, PG_SOUND, PG_CONTROLS, PG_CHEATS, PG_MODS, PG_INSTALL, PG_COUNT };
-static const char* k_pages[PG_COUNT] = {"Início", "Discos", "Saves", "Gráficos", "Som", "Controles", "Cheats", "Mods", "Instalação"};
-static const char* k_bg[PG_COUNT] = {"home", "discs", "saves", "video", "sound", "controls", "cheats", "mods", "install"};
+enum Page { PG_HOME, PG_DISCS, PG_SAVES, PG_VIDEO, PG_SOUND, PG_CONTROLS, PG_CHEATS, PG_MODS, PG_ABOUT, PG_INSTALL, PG_COUNT };
+static const char* k_pages[PG_COUNT] = {"Início", "Discos", "Saves", "Gráficos", "Som", "Controles", "Cheats", "Mods", "Sobre", "Instalação"};
+static const char* k_bg[PG_COUNT] = {"home", "discs", "saves", "video", "sound", "controls", "cheats", "mods", "about", "install"};
 static int g_page = PG_HOME;
 static bool g_need_install = false;  // sem KoudelkaPC.exe: só a página de instalação
 static SDL_Window* g_win;
@@ -886,6 +887,83 @@ static void page_mods() {
 }
 
 
+
+static void about_row(const char* name, const fs::path& p) {
+    ImGui::PushID(name);
+    ImGui::AlignTextToFramePadding();
+    ImGui::TextColored(MUTED, "%s", name);
+    ImGui::SameLine(170);
+    ImGui::TextUnformatted(p.u8string().c_str());
+    ImGui::SameLine();
+    if (ImGui::SmallButton("Abrir")) {
+        if (fs::is_directory(p) || !p.has_extension()) open_folder(p);
+        else ShellExecuteW(nullptr, L"open", p.wstring().c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+    }
+    ImGui::PopID();
+}
+
+static void page_about() {
+    heading("Sobre", "Este port e onde ficam seus arquivos e configurações.");
+    ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(0.22f, 0.12f, 0.03f, 0.70f));
+    ImGui::PushStyleColor(ImGuiCol_Border, GOLD_DIM);
+    ImGui::BeginChild("apoio", ImVec2(0, 0), ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeY);
+    ImGui::PushTextWrapPos(0);
+    ImGui::TextUnformatted("Koudelka PC é um projeto livre e de código aberto, feito para a comunidade. Eu o desenvolvo "
+                           "e mantenho no meu tempo livre. Se você gosta do projeto e quer apoiar o desenvolvimento, "
+                           "deixe uma estrela no GitHub, relate os bugs que encontrar ou contribua com código.");
+    ImGui::PopTextWrapPos();
+    ImGui::TextColored(GOLD, "Adso");
+    ImGui::Spacing();
+    if (big_button("Projeto no GitHub", ImVec2(230, 40), false))
+        ShellExecuteW(nullptr, L"open", L"https://github.com/Cho1409/Koudelka", nullptr, nullptr, SW_SHOWNORMAL);
+    ImGui::SameLine();
+    if (big_button("Relatar um bug", ImVec2(190, 40), false))
+        ShellExecuteW(nullptr, L"open", L"https://github.com/Cho1409/Koudelka/issues", nullptr, nullptr, SW_SHOWNORMAL);
+    ImGui::EndChild();
+    ImGui::PopStyleColor(2);
+
+    section("O projeto");
+    ImGui::PushTextWrapPos(0);
+    ImGui::TextUnformatted("Recompilação estática de Koudelka (PlayStation, 1999) para PC. O código do jogo é "
+                           "traduzido para C e compilado no seu próprio PC, a partir do seu disco: este launcher não "
+                           "traz nenhum dado do jogo. Projeto de fã, sem fins lucrativos e sem ligação com a SNK, a "
+                           "Sacnoth ou a Sony. Koudelka é marca dos seus respectivos donos.");
+    ImGui::PopTextWrapPos();
+
+    section("Versões");
+    ImGui::TextColored(MUTED, "Launcher");
+    ImGui::SameLine(170);
+    ImGui::TextUnformatted(KL_VERSION);
+    ImGui::TextColored(MUTED, "Jogo");
+    ImGui::SameLine(170);
+    if (fs::exists(game_exe())) {
+        std::error_code ec;
+        auto t = fs::last_write_time(game_exe(), ec);
+        auto sys = std::chrono::time_point_cast<std::chrono::system_clock::duration>(
+            t - fs::file_time_type::clock::now() + std::chrono::system_clock::now());
+        time_t tt = std::chrono::system_clock::to_time_t(sys);
+        char b[64];
+        strftime(b, sizeof b, "compilado em %d/%m/%Y %H:%M", localtime(&tt));
+        ImGui::Text("%s, %s", game_exe().filename().u8string().c_str(), b);
+    } else {
+        ImGui::TextColored(BADC, "ainda não instalado");
+    }
+
+    section("Pastas e arquivos");
+    about_row("Pasta do jogo", g_dir);
+    about_row("Saves", P("saves"));
+    about_row("Discos", P("disc"));
+    about_row("Mods", P("mods"));
+    about_row("Configurações", P("settings.toml"));
+
+    section("Créditos");
+    ImGui::PushTextWrapPos(0);
+    ImGui::TextUnformatted("Feito com psxrecomp e recomp-ui (RetroPortingToolkit), Dear ImGui, SDL3, libchdr e "
+                           "OpenBIOS. Inspirado em Dino Crisis Modern Edition, Parasite Eve PC e Dragon's Crown Pro PC. "
+                           "Licenças de terceiros na pasta setup/source.");
+    ImGui::PopTextWrapPos();
+}
+
 // ---------------------------------------------------------------- instalação
 static std::array<std::string, 4> g_inst_discs;
 static bool g_inst_cleanup = true;
@@ -1048,7 +1126,7 @@ static void draw_frame(ImVec2 size) {
     for (int i = 0; i < PG_COUNT; ++i) {
         if (i == PG_INSTALL && !g_need_install) continue;
         bool sel = g_page == i;
-        ImGui::BeginDisabled(g_need_install && i != PG_INSTALL);
+        ImGui::BeginDisabled(g_need_install && i != PG_INSTALL && i != PG_ABOUT);
         ImVec2 p = ImGui::GetCursorScreenPos();
         ImGui::PushStyleColor(ImGuiCol_Text, sel ? GOLD : PARCH);
         ImGui::PushStyleColor(ImGuiCol_Header, ImVec4(0.35f, 0.06f, 0.05f, 0.75f));
@@ -1087,6 +1165,7 @@ static void draw_frame(ImVec2 size) {
         case PG_CONTROLS: page_controls(); break;
         case PG_CHEATS: page_cheats(); break;
         case PG_MODS: page_mods(); break;
+        case PG_ABOUT: page_about(); break;
         case PG_INSTALL: page_install(); break;
     }
     ImGui::EndChild();
@@ -1142,7 +1221,7 @@ static void render_shots(const char* dir, ImGuiIO& io) {
     std::vector<unsigned char> px(W * H * 4), row(W * 4);
     for (int page = 0; page < PG_COUNT; ++page) {
         if (page == PG_INSTALL && !g_need_install) continue;
-        if (g_need_install && page != PG_INSTALL) continue;
+        if (g_need_install && page != PG_INSTALL && page != PG_ABOUT) continue;
         g_page = page;
         for (int f = 0; f < 4; ++f) {
             ImGui_ImplOpenGL3_NewFrame();

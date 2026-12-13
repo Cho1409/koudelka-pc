@@ -53,6 +53,7 @@ inicia o jogo com `--no-launcher --disc <disco>`. Páginas:
 | Controles | Teclado e controle, com captura de tecla/botão; zona morta | `keybinds.ini`, `input.ini` |
 | Cheats | Guarda códigos GameShark (ainda não aplicados pelo jogo) | `cheats.txt` |
 | Mods | Liga e desliga os pacotes de `mods/bundled` e `mods/installed` | `mods/state.toml` |
+| Sobre | Projeto livre feito no tempo livre, links do GitHub, versões, pastas e créditos | — |
 
 Opções em "Padrão do jogo" não são gravadas. Build e montagem:
 

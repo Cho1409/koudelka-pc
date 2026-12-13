@@ -26,6 +26,7 @@ BACKGROUNDS = {
     "cheats": ["353459-koudelka-wallpaper.jpg"],
     "mods": ["354093-koudelka-wallpaper.jpg"],
     "install": ["353711-koudelka-wallpaper.jpg"],
+    "about": ["353579-koudelka-wallpaper.jpg"],
 }
 
 
