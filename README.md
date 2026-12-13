@@ -35,7 +35,38 @@ Copy-Item -Recurse -Force build\release\bios, build\release\assets, build\releas
 cmd /c mklink /J "$d\disc" "$PWD\Disc"
 ```
 
-Abra `KoudelkaPC.exe`. O launcher permite escolher o disco (4 discos), o controle e a resolução interna (começa em 4x). Durante o jogo, Ctrl+L ou F10 troca de disco. O jogo salva em salas com [S] (Círculo > Temporary Save).
+Durante o jogo, Ctrl+L ou F10 troca de disco. O jogo salva em salas com [S] (Círculo > Temporary Save).
+
+### Launcher próprio (`Koudelka Launcher.exe`)
+
+Um launcher com a cara do jogo (SDL3 + OpenGL + Dear ImGui), em `tools/launcher/`.
+Ele fica ao lado de `KoudelkaPC.exe`, edita só os arquivos que o jogo já lê e
+inicia o jogo com `--no-launcher --disc <disco>`. Páginas:
+
+| Página | O que faz | Arquivo |
+|---|---|---|
+| Início | Jogar, resumo do disco, saves e resolução | — |
+| Discos | Disco de início (1 a 4), arquivos encontrados | `launcher.ini` |
+| Saves | Lista os saves dos memory cards, backup e restauração (backup automático ao jogar) | `saves/*.mcd`, `saves/backups/` |
+| Gráficos | Renderizador, janela, VSync, resolução interna, PGXP, filtros, CRT | `settings.toml` `[video]` |
+| Som | Volume e áudio aprimorado (SPU HQ) | `settings.toml` `[audio]` |
+| Controles | Teclado e controle, com captura de tecla/botão; zona morta | `keybinds.ini`, `input.ini` |
+| Cheats | Guarda códigos GameShark (ainda não aplicados pelo jogo) | `cheats.txt` |
+| Mods | Liga e desliga os pacotes de `mods/bundled` e `mods/installed` | `mods/state.toml` |
+
+Opções em "Padrão do jogo" não são gravadas. Build e montagem:
+
+```powershell
+cmake -S tools/launcher -B build/launcher -G Ninja -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ -DCMAKE_BUILD_TYPE=Release "-DCMAKE_PREFIX_PATH=$env:PSXRECOMP_TOOLCHAIN_DIR\deps"
+cmake --build build/launcher
+python tools\launcher\stage.py   # copia o exe e os fundos de Koudelka_Art/ para dist\KoudelkaPC
+```
+
+A arte de fundo vem da pasta local `Koudelka_Art/` (fora do git). O ícone do K
+gótico (`packaging/icon/koudelka.ico`, também usado no `KoudelkaPC.exe` via
+`title.toml`) é gerado por `tools/launcher/make_icon.py`.
+`"Koudelka Launcher.exe" --shots <pasta>` salva uma captura de cada página sem
+abrir janela.
 
 ## Requisitos
 

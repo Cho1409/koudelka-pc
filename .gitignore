@@ -70,3 +70,9 @@ psx_last_run_report.json
 
 # local playable package (contains recompiled game code)
 dist/
+
+# Arte de referencia local (nao e nossa) e arquivos do jogador gerados pelo launcher
+Koudelka_Art/
+launcher.ini
+cheats.txt
+*.ini.orig

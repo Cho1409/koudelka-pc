@@ -110,6 +110,13 @@ de ouvido), tela de título, NEW GAME, primeira batalha vencida, exploração, m
 de campo, leitura do memory card, boot direto pelo disco 2 e troca de disco
 durante o jogo. Nativo: 99,99%.
 
+Launcher próprio: `tools/launcher/` gera `Koudelka Launcher.exe` (SDL3 + ImGui,
+páginas Início, Discos, Saves, Gráficos, Som, Controles, Cheats e Mods; ver o
+README). Gráficos e som vão para `settings.toml` (`[video]`/`[audio]`: os mods
+`psx.enhancement.*` de resolução, PGXP e CRT estão aposentados no runtime).
+Teste sem janela: `"Koudelka Launcher.exe" --shots <pasta>`. Cheats ainda só
+são guardados (`cheats.txt`); aplicá-los exige um mod de memória.
+
 Pendente:
 1. **Versão jogável:** existe a pasta local `dist/KoudelkaPC/` (ignorada pelo git;
    montagem descrita no README). O exe roda dela sem argumentos. O launcher abre,
