@@ -1,0 +1,123 @@
+Koudelka PC
+===========
+
+### Koudelka, Sacnoth's 1999 gothic horror RPG for the PlayStation, running natively on Windows as a static recompilation, built on your PC from your own discs.
+
+![Koudelka PC launcher](docs/images/launcher_home.jpg)
+
+**No game data is included.** The launcher takes your own copy of Koudelka (US version, 4 discs), translates the game's code to C and compiles it on your computer. Nothing is downloaded during installation.
+
+## Features
+
+- **Native PC build.** The PlayStation executable and its overlays are recompiled ahead of time into a Windows program: 99.99% of the game runs as native code, with no emulated CPU.
+- **All four discs.** Start from any disc and swap discs when the story asks, without closing the game (F10 or Ctrl+L opens the in-game menu).
+- **Higher internal resolution** for the 3D models, up to 8x, with geometry correction (PGXP) and perspective-correct textures.
+- **Image options:** texture and FMV filters, dithering control, CRT filter and scanlines. The pre-rendered backgrounds stay in their original 4:3.
+- **Enhanced audio:** high-quality SPU interpolation and a master volume.
+- **Memory cards** in the standard 128 KB format, with automatic backups every time you press Play and one-click restore.
+- **Keyboard and controller remapping**, with analog dead zone.
+- **Mods:** psxrecomp mod packages can be turned on and off from the launcher.
+- **Launcher in five languages:** English, Brazilian Portuguese, Japanese, Russian and Simplified Chinese.
+
+## What you need
+
+- Windows 10 or 11, 64-bit.
+- Your own copy of **Koudelka (USA)**, as disc images: `.cue`/`.bin` or `.chd`.
+
+| Disc | Serial | Required |
+|---|---|---|
+| Disc 1 | SLUS-01051 | Yes |
+| Disc 2 | SLUS-01100 | To play past disc 1 |
+| Disc 3 | SLUS-01101 | To play past disc 2 |
+| Disc 4 | SLUS-01102 | To play past disc 3 |
+
+- About 4 GB of free disk space during installation.
+
+Other regions (Japanese, European) are not supported yet.
+
+## Installing
+
+1. Download the latest release (none published yet) and extract it to a folder you can write to (not `Program Files`).
+2. Run `Koudelka Launcher.exe`. On the first run it opens the **Install** page.
+3. Choose your disc 1 image. Discs 2 to 4 are found automatically when they are in the same folder; otherwise, choose each one.
+4. Press **Install**. The launcher copies the discs, recompiles the game with the bundled compiler and assembles the game folder. This takes 5 to 15 minutes.
+5. When it finishes, press **Play**.
+
+Without a window:
+
+```
+"Koudelka Launcher.exe" --install "D:\Games\Koudelka (USA) (Disc 1).cue"
+```
+
+The install log is written to `setup\install.log`.
+
+### Saves and settings
+
+Everything stays in the game folder.
+
+| File | What |
+|---|---|
+| `saves\card1.mcd`, `card2.mcd` | Memory cards (the game saves only in rooms marked **[S]**) |
+| `saves\backups\` | Automatic card backups (the 20 most recent per card) |
+| `settings.toml` | Graphics and sound |
+| `keybinds.ini`, `input.ini` | Keyboard and controller |
+| `launcher.ini` | Boot disc, language and launcher options |
+| `mods\` | Mod packages and their state |
+
+## The launcher
+
+| Page | What it does |
+|---|---|
+| Home | Play, with a summary of the boot disc, memory cards and resolution |
+| Discs | Boot disc and disc status |
+| Saves | Memory card contents, backups and restore |
+| Graphics | Renderer, window, internal resolution, filters, presets |
+| Sound | Volume and enhanced audio |
+| Controls | Keyboard and controller remapping |
+| Cheats | GameShark / Action Replay codes (stored; not applied yet) |
+| Mods | Mod packages |
+| About | The project, versions, folders and credits |
+
+The language selector is at the bottom of the sidebar.
+
+![Graphics page](docs/images/launcher_graphics.jpg)
+
+## Known issues
+
+- Cheats are saved but not applied to the game yet: that needs a memory mod.
+- Swapping discs while the BIOS logo is still on screen hangs the boot. Swap after the game has started.
+- Windows SmartScreen may warn about the unsigned launcher. Choose "More info" and "Run anyway".
+
+## Reporting problems
+
+Open an [issue](https://github.com/Cho1409/Koudelka/issues) with what happened, the disc you were on and, for installation problems, `setup\install.log`. Please do not attach game files, disc images or memory cards with copyrighted content.
+
+## Building it yourself
+
+Requirements: Git, Python 3.12 or newer, and the psxrecomp clang toolchain (CMake, Ninja, clang).
+
+```
+git clone --recursive https://github.com/Cho1409/Koudelka.git
+cd Koudelka
+python psxrecomp/tools/title.py build --project-root . --mode release --disc "Disc/Koudelka (USA) (Disc 1).cue" "--cmake-arg=-DPSXRECOMP_BIOS_STEMS=OpenBIOS"
+```
+
+The launcher lives in `tools/launcher` and the player package is made by `tools/launcher/package.py`. Developer notes (in Portuguese) are in [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md), [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and [docs/RE_NOTES.md](docs/RE_NOTES.md).
+
+## Credits
+
+- [psxrecomp](https://github.com/RetroPortingToolKit/psxrecomp) and recomp-ui by RetroPortingToolKit: the recompiler and runtime.
+- [SDL3](https://github.com/libsdl-org/SDL), [Dear ImGui](https://github.com/ocornut/imgui), [libchdr](https://github.com/rtissera/libchdr), OpenBIOS (from the PCSX-Redux project).
+- Inspired by [Dino Crisis - Modern Edition](https://github.com/Rotmill/Dino-Crisis-Modern-Edition), [Parasite Eve PC](https://github.com/khasinski/parasite-eve-pc) and [Dragon's Crown Pro PC](https://github.com/saulob/dragons-crown-pro-pc).
+
+Koudelka PC is a free, open-source project made for the community and developed in my free time.
+
+## AI disclosure
+
+Much of this project's code, tooling and documentation was written with the help of AI coding assistants (Claude Code). The launcher backgrounds were generated with AI for this project.
+
+## License
+
+The project's own files are under the [MIT License](LICENSE). The psxrecomp framework is under the PolyForm Noncommercial License 1.0.0, and other third-party parts keep their own licenses (see each submodule).
+
+Koudelka is a trademark of its respective owners. This is a non-profit fan project, not affiliated with or endorsed by SNK, Sacnoth or Sony. The game you install contains code recompiled from your own discs: do not share or sell it.

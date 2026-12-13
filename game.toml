@@ -1,0 +1,64 @@
+# Autofilled by tools/new_project_layout/probe_disc.py from your legal dump.
+# Review before shipping. Runtime quirks / overlay seeds still need hand work.
+
+[game]
+name = "Koudelka"
+id = "SLUS-01051"
+players = 1
+exe = "disc/SLUS_010.51"
+discs = [
+  "disc/Koudelka (USA) (Disc 1).cue",
+  "disc/Koudelka (USA) (Disc 2).cue",
+  "disc/Koudelka (USA) (Disc 3).cue",
+  "disc/Koudelka (USA) (Disc 4).cue",
+]
+# The boot EXE is identical on all four discs (only the serial differs).
+disc_serials = ["SLUS-01051", "SLUS-01100", "SLUS-01101", "SLUS-01102"]
+load_address = "0x80010000"
+entry_pc = "0x800A0A20"
+text_size = "0x000A5000"
+stack_base = "0x801FFFF0"
+
+# Digests are for data Track 01 (first BINARY FILE / TRACK 01).
+[prepare_disc]
+out_dir = "disc"
+bin_name = "Koudelka (USA) (Disc 1).bin"
+cue_name = "Koudelka (USA) (Disc 1).cue"
+boot_exe = "SLUS_010.51"
+known_sizes = [574809984]
+known_md5 = [
+  "d7e724f406ca7145332d55320754d4c9",
+]
+known_sha1 = [
+  "41d79824bcde304e2db18077e547630269a5d808",
+]
+known_crc32 = [
+  "51b6281d",
+]
+
+[recompiler]
+seeds = "seeds/ghidra_funcs.txt"
+out_dir = "build/generated/game"
+strict = true
+
+[runtime]
+window_title = "Koudelka PC"
+memcard_dir = "saves"
+overlay_cache = true
+
+[video]
+renderer = "opengl"
+aspect_ratio = "4:3"
+# Koudelka's MDEC uploads cover the full 320-px width (VRAM x=128..607), so the
+# 8-column black band the runtime blanks by default only hides valid picture.
+depth24_trailing_margin = 0
+
+[controller]
+default_mode = "digital"
+
+# Online mount gate: digests + track count + optional TOC fingerprint
+# (see docs/NETPLAY.md).
+[netplay]
+require_cue = true
+required_tracks = 1
+required_disc_fp = "7f552d13341fb40d9445bd99d3e42bc186feea93c6ab539308ac65ef4df8cf41"

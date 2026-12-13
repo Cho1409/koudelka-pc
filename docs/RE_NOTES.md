@@ -1,0 +1,154 @@
+# Notas de engenharia reversa: Koudelka (USA)
+
+Dados levantados com `kdtool` a partir das imagens CHD do usuário.
+Nenhum byte do jogo é versionado; só fatos e endereços.
+
+## Discos
+
+| Disco | Volume / serial | Executável de boot |
+|---|---|---|
+| 1 | SLUS_01051 | `SLUS_010.51` |
+| 2 | SLUS_01100 | `SLUS_011.00` |
+| 3 | SLUS_01101 | `SLUS_011.01` |
+| 4 | SLUS_01102 | `SLUS_011.02` |
+
+`SYSTEM.CNF` (igual nos 4, exceto o nome do BOOT): `TCB=4`, `EVENT=10`,
+`STACK=0x80180000`.
+
+**Os 4 executáveis são idênticos byte a byte** (SHA-1 `7DB0F45F…103A`,
+677 888 bytes). Só é preciso recompilar um. O nome muda por disco, então o
+runtime deve aceitar qualquer um dos quatro.
+
+## Executável principal
+
+| Campo | Valor |
+|---|---|
+| Entrada (`pc0`) | `0x800A0A20` |
+| `gp0` | 0 (o próprio código configura `$gp`) |
+| `.text` | `0x80010000`–`0x800B5000` (675 840 bytes) |
+| Pilha inicial | `0x801FFFF0` |
+
+Varredura estática (`kdtool exe`):
+
+- 168 960 instruções, 6 650 `JAL` para **1 640 alvos únicos** (candidatos a
+  função; o número real será maior por causa de funções só chamadas via ponteiro).
+- 3 741 `JR $ra`; **184 `JR reg`** (jump tables de `switch` e stubs de BIOS) e
+  **977 `JALR`** (ponteiros de função; uso intenso, típico de máquinas de
+  estado/tabelas de callbacks). Esses são os pontos que o recompilador precisa
+  resolver via tabela de dispatch.
+- Stubs de BIOS: 9 (A0), 29 (B0), 3 (C0). Conjunto pequeno, bom para HLE.
+- GTE: 109 comandos, 363 movs, 254 `LWC2`, 88 `SWC2`. O 3D fica em boa parte
+  nos overlays.
+- 216 `BREAK`: provavelmente checagens de divisão por zero geradas pelo
+  compilador (padrão do GCC da PsyQ), não código de depuração.
+
+## Overlays (`/BIN`)
+
+| Arquivo | Tamanho | Id no cabeçalho |
+|---|---|---|
+| `FIELD.BIN` | 211 632 | 4 |
+| `BATTLE.BIN` | 126 908 | 5 |
+| `MOVIE.BIN` | 89 272 | 6 |
+| `EFFECT.BIN` | 64 160 | ? |
+| `CAPTURE.BIN` | 50 220 | ? |
+| `GAMEEND.BIN` | 3 248 | ? |
+| `DISKNOn.BIN` | ~2 900 | único por disco |
+| `SECT.DAT` | 4 096 | tabela de setores? |
+
+- Todos os overlays, exceto `DISKNOn.BIN`, são **idênticos nos 4 discos**.
+- **Endereços de carga (confirmados):** `MOVIE`, `FIELD`, `BATTLE`, `CAPTURE`
+  (e provavelmente `GAMEEND`) carregam inteiros, sem relocação, em
+  **`0x800B6DF0`**; `EFFECT.BIN` carrega logo após o `BATTLE`, em
+  **`0x800D5DAC`** (os dois ficam residentes juntos na batalha).
+  Evidências: (1) dump de RAM pelo servidor de debug com `MOVIE.BIN` byte a
+  byte em `0x800B6DF0` (só 8 bytes de dados diferentes); (2) ~99% dos `JAL`
+  internos de cada arquivo caem em início de função com essa base; (3) o
+  extrator genérico do psxrecomp chega às mesmas bases sozinho.
+- Cabeçalho: palavra 0 é o id do módulo (4 FIELD, 5 BATTLE, 6 MOVIE, 7 CAPTURE,
+  8 GAMEEND, 9 EFFECT); palavras em `+0x10` e `+0x18` são ponteiros (entradas).
+- O jogo não referencia os arquivos por nome: lê por LBA (tabela em `SECT.DAT`?).
+- Perfil AOT em `aot/overlays.json` compila tudo isso junto com o executável.
+
+## Sistema de arquivos
+
+~2 650 entradas no disco 1. Diretórios principais: `BDT`, `BGM`, `BTLBGM`,
+`DATA` (texturas `.TEX` da tela de título, `TITLE.SND`), `DISK`, `EFFECT`,
+`EVTSOUND`, `MDT`, `MENU`, `MGS`, `MODEL`, `MONSTER`, `MOTION`, `MOVIE`,
+`RURI`. Há um arquivo de preenchimento `_ZYXWVUT.ZYX` (~27 MB) no fim do disco.
+
+## Primeiro boot (psxrecomp + OpenBIOS)
+
+Execução sem janela por 5.400 frames (90 s), capturando a cada 300:
+
+- Entrada no jogo no frame 194; logo da Infogrames e FMV de abertura tocam.
+- Instruções: 39,7% nativas, **60,3% interpretadas**. O interpretador está
+  rodando o código que entra em RAM em tempo de execução, provavelmente
+  `MOVIE.BIN` e os demais overlays de `/BIN`. Próximo foco: compilar esses
+  overlays (AOT).
+- A imagem aparece deslocada na horizontal: o logo é cortado à esquerda e há
+  uma faixa preta à direita. Hipótese: faixa de exibição horizontal (GP1
+  0x06) ou largura do modo de vídeo. Investigar.
+- `bios_hle` não está disponível com a OpenBIOS; as chamadas de kernel ficam LLE.
+
+## Com overlays compilados (AOT estático)
+
+- Instruções interpretadas caíram de **60,3% para 0,01%**. O que sobra é um
+  stub da OpenBIOS em RAM (`0x281C`) e 6 palavras que o jogo reescreve no
+  próprio `.text` (`0x80095698`…).
+- Com START para pular a abertura, a **tela de título** aparece completa e
+  centralizada (o deslocamento horizontal só acontece nas FMVs).
+- Com NEW GAME + START/X repetidos, o jogo chega à **primeira batalha**
+  (grade, personagem e inimigo renderizados), rodando o `BATTLE.BIN` nativo.
+
+## FMVs e áudio
+
+- FMVs em 24 bits (MDEC), 320x240, `display_x=128`: o vídeo ocupa a VRAM em
+  x=128..607 (480 halfwords = 320 px), ou seja, a largura inteira.
+- A faixa preta à direita vinha do runtime, que por padrão apaga 8 colunas à
+  direita de todo quadro de 24 bits (`[video] depth24_trailing_margin`). O
+  Koudelka cobre a largura toda, então usamos `depth24_trailing_margin = 0`.
+- Áudio gravado com `--capture-wav` (44,1 kHz estéreo, 2 min): som na abertura,
+  no menu e na batalha, sem clipping. A qualidade ainda não foi comparada com o
+  original.
+
+## Troca de discos
+
+- Os 4 discos estão em `[game] discs` com `disc_serials` (SLUS-01051,
+  SLUS-01100, SLUS-01101, SLUS-01102). Converter cada CHD com
+  `kdtool tocue` para `Disc/`.
+- Boot direto pelo disco 2 chega à tela de título.
+- Troca em execução (menu Ctrl+L / F10, ou `disc_select n=2` no servidor de
+  debug) com o jogo na abertura: a bandeja abre e fecha, e o jogo continua até
+  o título lendo o disco novo.
+- Trocar antes do jogo iniciar (ainda na BIOS) trava o boot com a tela
+  desligada. Não acontece no uso normal.
+- O pedido de troca da própria história (fim do disco 1) ainda não foi testado:
+  precisa de um save perto do fim do disco.
+
+## Memory card e jogo além da abertura
+
+- Cartões em `card1.mcd`/`card2.mcd` (128 KB, formato padrão) na pasta do
+  executável, ou em `--memcard-dir`. O cartão novo já sai formatado.
+- CONTINUE → Load → "Memory Card slot 1": o jogo verifica o cartão ("Checking...")
+  e volta sem erro (cartão vazio). Leitura OK.
+- Jogado pelo servidor de debug (`set_input`): primeira batalha vencida (menu
+  Action/Move/Wait, ataque, itens e magia recebidos), exploração do primeiro
+  cenário e menu de campo (Heal/Status/Equip/Items/Map/Formation/Read/Config).
+- **Gravar ainda não testado**: o jogo só salva em salas com [S] antes do nome
+  (Temporary Save, botão Círculo). Não cheguei a uma por automação.
+- Automação: no campo, o jogo precisa de ~20 quadros de botão pressionado.
+
+## Pacote local
+
+- `dist/KoudelkaPC`: o exe importa só DLLs do sistema. Ele lê `KoudelkaPC.game.toml`,
+  e os discos ficam na junção `disc` → `Disc/`. Testado sem argumentos: boot até o título, 99,99% nativo.
+- O empacotador do framework precisa do MSYS2 com ZLIB (`C:\msys64\mingw64`). O toolchain
+  `cmake-clang-v1` não tem zlib, e o configure falha em `recomp-persistence-core`.
+
+## Próximos passos
+
+1. Localizar no EXE o carregador de overlays (referências às strings
+   `\BIN\FIELD.BIN` etc.) e confirmar endereço de carga e formato do cabeçalho.
+2. Integrar o psxrecomp: gerar C do EXE e configurar os overlays (AOT por
+   endereço fixo, método `fixed_address_files`).
+3. Boot até a tela de título.

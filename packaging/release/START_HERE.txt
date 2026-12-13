@@ -1,0 +1,18 @@
+Koudelka PC @VERSION@
+
+Abra KoudelkaPC.exe. No launcher, escolha a imagem do seu disco original de
+Koudelka (USA): .cue/.bin ou .chd. Para o jogo de 4 discos, selecione o disco
+em "Disc Selection". Nenhum disco do jogo nem BIOS da Sony vem incluído; a
+OpenBIOS (open source) já vem junto.
+
+Trocar de disco durante o jogo: Ctrl+L ou F10 (ou Select + L3 no controle),
+escolha o disco e "Insert disc and resume".
+
+Salvar: o jogo só salva em salas com [S] antes do nome (Círculo > Temporary
+Save). Os memory cards ficam em card1.mcd / card2.mcd na pasta do programa.
+
+Controles e resolução interna: configure no launcher. A resolução interna
+começa em 4x num perfil novo.
+
+Ao atualizar, mantenha seus memory cards e configurações.
+Este pacote contém código do jogo recompilado: uso pessoal, não distribua.

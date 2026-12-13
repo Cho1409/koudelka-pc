@@ -1,0 +1,9 @@
+[submodule "third_party/libchdr"]
+	path = third_party/libchdr
+	url = https://github.com/rtissera/libchdr.git
+[submodule "third_party/psxrecomp"]
+	path = psxrecomp
+	url = https://github.com/RetroPortingToolKit/psxrecomp.git
+[submodule "recomp-ui"]
+	path = recomp-ui
+	url = https://github.com/RetroPortingToolKit/recomp-ui.git

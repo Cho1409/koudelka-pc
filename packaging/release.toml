@@ -1,0 +1,36 @@
+# Shared optimized release builder; run psxrecomp/tools/package_title_release.py --channel public.
+# Requires the title disc for generation and fresh private boot training.
+schema = 1
+
+[product]
+name = "KoudelkaPC"
+display_name = "Koudelka PC"
+exe_name = "KoudelkaPC"
+version_file = "VERSION"
+
+[build]
+cmake_args = ["-DPSX_SDL_BACKEND=SDL3", "-DPSX_PGXP_VARIANT=OFF"]
+# Selective PGO defaults on for supported native GNU/Ninja toolchains. Do not
+# add per-title profile paths or reuse another build's training data.
+
+[aot]
+mode = "static"
+profile = "aot/overlays.json"
+# /BIN overlays (FIELD, BATTLE, MOVIE, CAPTURE, GAMEEND, EFFECT), see docs/RE_NOTES.md.
+
+[overlay_toolchain]
+ship = false
+
+[payload]
+start_here = "packaging/release/START_HERE.txt"
+files = ["README.md"]
+
+[linux]
+desktop_file = "packaging/linux/Koudelka__USA___Disc_1_.desktop"
+icon = "psxrecomp/assets/psxrecomp.png"
+payload_dir = "Koudelka__USA___Disc_1_"
+env_prefix = "PSX_KOUDELKA__USA___DISC_1_"
+
+[diagnostics]
+game_id = "SLUS-01051"
+package_id = "slus-01051.diagnostics"
