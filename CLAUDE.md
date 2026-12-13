@@ -1,0 +1,121 @@
+# Koudelka PC — contexto para o Claude
+
+Recompilação estática do Koudelka (PS1, USA, 4 discos) para PC em C, usando o
+framework [psxrecomp](https://github.com/RetroPortingToolKit/psxrecomp), no estilo
+do Dino Crisis Modern Edition. Leia isto antes de qualquer trabalho.
+
+## Pessoa e regras de trabalho
+
+- O dono é Adso (GitHub `Cho1409`). Ele escreve em português: **responda em português**.
+- Repositório: https://github.com/Cho1409/Koudelka. Trabalho na branch
+  `scaffold/initial`, já publicada. Pode fazer commit e push nessa branch.
+  **Pergunte antes de abrir PR** ou de mexer na `master`.
+- **Nunca faça commit** de discos, BIOS, o EXE do jogo (`SLUS_*`), arquivos
+  extraídos, C gerado, `build/`, `saves/`, `*.mcd`/`*.mcr` nem `overlay_captures.json`.
+  O `.gitignore` já cobre isso: confira com `git status` antes de cada commit.
+- Não publique quadros do jogo em lugares públicos.
+- Para economizar tokens, delegue tarefas grandes e independentes a sessões
+  novas, cada uma com um briefing que aponte para este arquivo.
+- `psxrecomp/CLAUDE.md` são as regras do **framework** (submódulo de terceiros).
+  Não altere o submódulo: ajuste o jogo pelo `game.toml`, pelo `title.toml` e
+  pelos perfis em `aot/`.
+
+## Layout
+
+| Caminho | O quê |
+|---|---|
+| `game.toml` | Configuração do título: EXE, discos (`discs`, `disc_serials`), vídeo, runtime |
+| `title.toml` | `[build] static_overlays = true` (compila os overlays no exe) |
+| `aot/overlays.json` | Perfil AOT dos overlays de `/BIN` |
+| `CMakeLists.txt`, `VERSION`, `packaging/`, `mods/`, `seeds/` | Gerados por `psxrecomp/tools/title.py add` |
+| `tools/kdtool/` | Nosso utilitário em C: leitura de BIN/ISO/CHD, ISO9660, análise do PS-X EXE, CHD→BIN/CUE |
+| `tools/debug/` | Scripts Python para o servidor de debug e análise (ver abaixo) |
+| `docs/ARCHITECTURE.md` | Abordagem e decisões |
+| `docs/RE_NOTES.md` | Engenharia reversa e resultados de testes: **fonte de verdade do estado** |
+| `Disc/` (ignorado) | CHDs originais + `Koudelka (USA) (Disc N).bin/.cue` (N = 1..4) |
+| Submódulos | `psxrecomp/`, `recomp-ui/`, `third_party/libchdr` |
+
+## Ambiente (Windows)
+
+Rode isto em toda shell PowerShell nova antes de compilar:
+
+```powershell
+$env:PSXRECOMP_TOOLCHAIN_DIR = "$env:USERPROFILE\.local\share\retcomm\toolchains\cmake-clang-v1\latest"
+$env:Path = "$env:LOCALAPPDATA\Programs\Python\Python314;$env:PSXRECOMP_TOOLCHAIN_DIR\bin;$env:Path"
+```
+
+- Python 3.14 em `%LOCALAPPDATA%\Programs\Python\Python314`, com Pillow instalado.
+  Rode os scripts do framework **sem** `-I`, porque `-I` quebra os imports do title.py.
+- Não há chdman. Use `build\kdtool\kdtool.exe tocue <disco.chd> <saida.cue>`.
+  `kdtool info` precisa receber o `.bin`, não o `.cue`.
+- Não há BIOS da Sony. Use a OpenBIOS do próprio framework.
+
+## Build
+
+```powershell
+python psxrecomp\tools\title.py build --project-root . --mode release --disc "Disc\Koudelka (USA) (Disc 1).cue" "--cmake-arg=-DPSXRECOMP_BIOS_STEMS=OpenBIOS"
+```
+
+- Gera `build\release\Koudelka.exe`. Para a versão de debug, use `--mode debug`
+  (saída em `build\debug\`). Cada rebuild leva de 1 a 10 minutos. Mande o log
+  para um arquivo e leia só o fim.
+- kdtool: `cmake -S tools/kdtool -B build/kdtool -G Ninja -DCMAKE_C_COMPILER=clang`
+  e depois `cmake --build build/kdtool`.
+
+## Testes
+
+- **Sem janela, com captura:** `Koudelka.exe --no-launcher --game game.toml --disc <cue> --capture-out <dir> --capture-every 300 --exit-at-frame 5400`.
+  Opções úteis: `--input-script <arquivo>`, com linhas `<quadro> START` ou `<quadro> -`
+  (para soltar); `--capture-wav <arquivo.wav>`; `--memcard-dir <dir>`.
+  O resumo de nativo/interpretado sai no stderr (`guest instructions native=...`)
+  e em `psx_last_run_report.json`.
+- **Atalho pela abertura:** START no quadro 600 pula a abertura; a tela de título
+  aparece por volta do quadro 1000. NEW GAME + START a cada ~240 quadros leva à
+  primeira batalha por volta do quadro 6000.
+- **Servidor de debug** (só na versão de debug): defina a variável
+  `PSX_DEBUG_SERVER=1` e passe `--debug-port 4370`. O boot leva de 30 a 60 s.
+  - `python -I tools\debug\one.py 4370 <cmd> [k=v ...]`: um comando, por exemplo
+    `frame`, `gpu`, `vram_peek x= y= w= h=`, `screenshot path=`,
+    `disc_select n=N`, `disc_tray_log`.
+  - `python -I tools\debug\act.py <saida.png> START CROSS:20 wait:3 ...`: aperta
+    botões via `set_input` e salva uma captura no fim. **No campo, o jogo precisa
+    de ~20 quadros** de botão apertado (`TRI:20` fecha o menu; Círculo abre o menu
+    de campo). Na batalha, 6 quadros bastam.
+  - `python -I tools\debug\sheet.py <saida.png> <colunas> <imgs...>`: monta um
+    mosaico de capturas, para ver muitas de uma vez com poucos tokens.
+  - `python -I tools\debug\wav_stats.py <arquivo.wav>`: níveis do áudio a cada 5 s.
+- Leia as capturas em mosaico ou em 320x240, não cada PNG de 1600x1200.
+
+## Fatos técnicos
+
+- EXE `SLUS_010.51` (idêntico nos 4 discos): carga em 0x80010000, entrada em
+  0x800A0A20, text_size 0xA5000. Os arquivos são carregados por LBA, sem nomes no EXE.
+- Overlays: MOVIE, FIELD, BATTLE, CAPTURE e GAMEEND carregam em **0x800B6DF0**;
+  EFFECT carrega em **0x800D5DAC**, junto com BATTLE. O AOT espera 7 registros.
+- O que ainda é interpretado (0,01%): o stub da OpenBIOS em RAM (0x281C) e 6
+  palavras que o jogo reescreve no próprio código (0x80095698…).
+- FMVs: MDEC em 24 bits, 320x240, `display_x=128`, ocupando a largura inteira
+  da VRAM. Por isso usamos `[video] depth24_trailing_margin = 0`.
+- Discos: os 4 estão em `[game] discs`, com seriais SLUS-01051, 01100, 01101 e
+  01102. A troca durante o jogo é pelo menu Ctrl+L / F10 ou por `disc_select`.
+  Trocar ainda na BIOS trava o boot.
+- Memory card: `card1.mcd`/`card2.mcd` (128 KB, formato padrão) ficam na pasta do
+  executável. O jogo só salva em salas com **[S]** antes do nome (Círculo →
+  Temporary Save).
+
+## Estado (2026-12-13)
+
+Funciona: boot pela OpenBIOS, abertura, FMVs, som (níveis medidos, sem conferir
+de ouvido), tela de título, NEW GAME, primeira batalha vencida, exploração, menu
+de campo, leitura do memory card, boot direto pelo disco 2 e troca de disco
+durante o jogo. Nativo: 99,99%.
+
+Pendente:
+1. **Versão jogável:** testar o launcher normal (sem `--no-launcher`), a janela,
+   o controle e as configurações; montar a pasta de distribuição com
+   `packaging/release.toml` (ver `psxrecomp/docs/RELEASING_A_TITLE.md`).
+2. **Melhorias de vídeo:** resolução interna (`[video] internal_resolution`,
+   supersampling). Widescreen é difícil por causa dos cenários pré-renderizados.
+3. **O Adso vai testar jogando:** salvar e carregar (sala com [S]), troca de
+   disco pedida pela história e qualidade do som.
+4. **PR para a `master`:** só quando o Adso pedir.
