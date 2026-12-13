@@ -74,14 +74,15 @@ python psxrecomp\tools\title.py build --project-root . --mode release --disc "Di
 
 ## Testes
 
+- **Fluxo completo:** `tools\test.ps1` (o mesmo do CI, sem o jogo) e `tools\test.ps1 -Game` (mais o teste até a primeira batalha com o disco). Detalhes em `docs/DEVELOPMENT.md`, seção Testes. Rode antes de cada commit.
 - **Sem janela, com captura:** `Koudelka.exe --no-launcher --game game.toml --disc <cue> --capture-out <dir> --capture-every 300 --exit-at-frame 5400`.
   Opções úteis: `--input-script <arquivo>`, com linhas `<quadro> START` ou `<quadro> -`
   (para soltar); `--capture-wav <arquivo.wav>`; `--memcard-dir <dir>`.
   O resumo de nativo/interpretado sai no stderr (`guest instructions native=...`)
   e em `psx_last_run_report.json`.
 - **Atalho pela abertura:** START no quadro 600 pula a abertura; a tela de título
-  aparece por volta do quadro 1000. NEW GAME + START a cada ~240 quadros leva à
-  primeira batalha por volta do quadro 6000.
+  aparece por volta do quadro 1000. START e Cross alternados a cada 120 quadros (segurando 20) levam à
+  primeira batalha por volta do quadro 2400 (só START não passa do título).
 - **Servidor de debug** (só na versão de debug): defina a variável
   `PSX_DEBUG_SERVER=1` e passe `--debug-port 4370`. O boot leva de 30 a 60 s.
   - `python -I tools\debug\one.py 4370 <cmd> [k=v ...]`: um comando, por exemplo

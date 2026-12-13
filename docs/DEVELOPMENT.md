@@ -136,6 +136,45 @@ build/kdtool/kdtool.exe tocue   "Disc/Koudelka (USA) (Disc 2).chd" "Disc/cue/dis
 
 Tudo em `extracted/`, `Disc/` e `build/` fica fora do git.
 
+## Testes
+
+Um comando roda o mesmo fluxo do CI, sem nada do jogo:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File tools\test.ps1
+```
+
+1. `tools/ci/check_repo.py --untracked`: nenhum disco, BIOS, EXE do jogo, memory
+   card, segredo, e-mail ou caminho com nome de usuário nos arquivos versionados
+   (nem nos ainda não adicionados). Com `--range A..B`, confere também cada
+   arquivo de cada commit do intervalo, mesmo que apagado depois.
+2. `tools/ci/check_i18n.py`: todo `T("...")`/`TF("...")` do launcher tem linha em
+   `lang.cpp` com as quatro traduções e os mesmos `%d`/`%s` na mesma ordem.
+3. kdtool: compila e roda `tools/ci/test_kdtool.py`, que monta um disco ISO9660
+   sintético (.iso e .bin Mode2) com um PS-X EXE falso e confere `info`, `ls`,
+   `extract`, `dump`, `exe` e `funcs`.
+4. Launcher: compila e salva as 9 páginas nos 5 idiomas (`--shots`) em
+   `build\test\launcher\`. `-NoLauncherShots` pula esta parte.
+
+Com o disco do jogador, `-Game` acrescenta o teste do jogo (nunca roda no CI):
+
+```powershell
+powershell -ExecutionPolicy Bypass -File tools\test.ps1 -Game
+```
+
+Compila a versão release (pule com `-SkipGameBuild`, ou teste outro exe com
+`-GameExe <exe>`) e roda sem janela até a primeira batalha (6600 quadros, ~1 min):
+START no quadro 600, depois START e Cross alternados a cada 120 quadros. Falha se
+o exe não sair limpo, se faltarem capturas, se o áudio estiver mudo, se o nativo
+ficar abaixo de `-MinNative` (99,9%) ou se o último quadro ainda parecer a tela de
+título. Gera `build\test\game\frames_sheet.png` para olhar; **não versione**, são
+quadros do jogo. `-Disc <cue>` escolhe o disco (padrão: disco 1 em `Disc\`).
+
+**CI** (`.github/workflows/ci.yml`): no Ubuntu, `check_repo` na árvore e em cada
+commit do PR, mais `check_i18n`; no Windows, baixa o toolchain `cmake-clang-v1`
+(mesma versão do local, em cache) e roda `tools\test.ps1 -NoLauncherShots`. Só
+os submódulos `third_party/libchdr` e `recomp-ui` são baixados. O runner não tem
+OpenGL 3, por isso as capturas do launcher só rodam no local.
 ## Licença
 
 Código deste repositório: MIT. O psxrecomp (submódulo) mantém a própria

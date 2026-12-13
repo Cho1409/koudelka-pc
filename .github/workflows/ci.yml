@@ -1,0 +1,87 @@
+# CI for Koudelka PC. It never touches game discs, BIOS or code generated from
+# the game: those only exist on the player's machine. The game smoke test runs
+# locally with `tools/test.ps1 -Game`.
+name: CI
+
+on:
+  push:
+    branches: [main, scaffold/initial]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  TOOLCHAIN_TAG: v1.0.14   # retcomm cmake-clang-v1, same pin as the local toolchain
+
+jobs:
+  hygiene:
+    name: Repository hygiene
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          submodules: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: No game data, secrets or personal paths (tree)
+        run: python tools/ci/check_repo.py
+      - name: Same check on every commit of the pull request
+        if: github.event_name == 'pull_request'
+        run: python tools/ci/check_repo.py --range "${{ github.event.pull_request.base.sha }}..${{ github.event.pull_request.head.sha }}"
+      - name: Launcher translations
+        run: python tools/ci/check_i18n.py
+
+  build:
+    name: kdtool + launcher (Windows)
+    runs-on: windows-latest
+    needs: hygiene
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: false
+      - name: Submodules needed here (not psxrecomp)
+        run: git submodule update --init --depth 1 third_party/libchdr recomp-ui
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Cache toolchain
+        id: tc
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/toolchain
+          key: cmake-clang-v1-windows-${{ env.TOOLCHAIN_TAG }}
+      - name: Download toolchain
+        if: steps.tc.outputs.cache-hit != 'true'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download $env:TOOLCHAIN_TAG -R RetroPortingToolKit/RetroPorting-Toolchains `
+            -p "cmake-clang-v1-windows-x64.zip" -D "$env:RUNNER_TEMP\tc-dl"
+          Expand-Archive "$env:RUNNER_TEMP\tc-dl\cmake-clang-v1-windows-x64.zip" "$env:RUNNER_TEMP\toolchain"
+      - name: Locate toolchain
+        shell: pwsh
+        run: |
+          $bin = Get-ChildItem "$env:RUNNER_TEMP\toolchain" -Recurse -Filter clang.exe | Select-Object -First 1
+          if (-not $bin) { throw "clang.exe not found in toolchain" }
+          $root = Split-Path (Split-Path $bin.FullName)
+          "PSXRECOMP_TOOLCHAIN_DIR=$root" >> $env:GITHUB_ENV
+          "$root\bin" >> $env:GITHUB_PATH
+      - name: Tests (same flow as tools/test.ps1, without the game)
+        shell: powershell
+        run: .\tools\test.ps1 -NoLauncherShots
+      - name: Upload build logs on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-logs
+          path: build/test/*.log
+          retention-days: 7
