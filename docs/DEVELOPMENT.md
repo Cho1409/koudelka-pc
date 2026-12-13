@@ -95,6 +95,24 @@ gótico (`packaging/icon/koudelka.ico`, também usado no `KoudelkaPC.exe` via
 `"Koudelka Launcher.exe" --shots <pasta>` salva uma captura de cada página sem
 abrir janela.
 
+## RecompLauncher e releases
+
+- `recomplauncher.json` (raiz) é o manifesto do [RecompLauncher](https://recomplauncher.com)
+  (guia: `docs/DEVELOPERS.md` do repo elripalda/RecompLauncher). O `package.py` o copia para
+  o topo do zip. Valide contra https://recomplauncher.com/schema/recomplauncher.json.
+- Modos sem janela do launcher para ele:
+  - `--prepare [--disc1=<arquivo> ... --disc4=<arquivo>]`: copia os discos para `disc/`,
+    recompila e grava `KoudelkaPC.build` (versão) só no fim. Imprime `progress <0..1> <texto>`.
+    Sem discos e com a build da mesma versão: `progress 1 Already built`. Sem discos e
+    versão nova: recompila a partir de `disc/` (`keeps_copy`). Disco ruim: `wrong-input discN`.
+  - `--play`: abre `KoudelkaPC.exe --no-launcher` com o disco de boot e espera o jogo fechar.
+- `.github/workflows/release.yml`: numa tag `v<VERSION>` gera
+  `KoudelkaPC-v<VERSION>-Windows-x64.zip` e cria um **rascunho** de release com
+  `docs/release-notes/v<VERSION>.md`. Publicar o rascunho é manual. Sem tag (Run workflow),
+  só gera o zip como artefato. No CI o libwebp vem do tarball fixado em
+  `psxrecomp/third_party/deps.manifest` (conferido por SHA-256).
+- Depois do primeiro release publicado, enviar em https://recomplauncher.com/submit?platform=pc.
+
 ## Requisitos
 
 - Windows x64, CMake 3.20+, Ninja e clang (toolchain `cmake-clang-v1`)

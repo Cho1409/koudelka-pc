@@ -14,6 +14,7 @@ struct InstallStatus {
     std::string error;
     std::vector<std::string> tail;  // últimas linhas do log
     double started = 0;     // segundos (GetTickCount64 / 1000)
+    int bad_disc = 0;       // 1..4: o disco que não pôde ser preparado
 };
 
 bool install_available(const std::filesystem::path& dir);
@@ -24,3 +25,7 @@ void install_cancel();
 std::array<std::string, 4> install_guess_discs(const std::string& disc1);
 // Modo sem janela: instala e devolve 0 (ok) ou 1 (falha). Log em setup/install.log.
 int install_headless(const std::filesystem::path& dir, const std::array<std::string, 4>& discs);
+// Passo de preparação do RecompLauncher (recomplauncher.json, "prepare"): sem
+// janela, imprime linhas "progress <0..1> <texto>" no stdout. Discos vazios
+// reaproveitam a cópia já guardada em disc/. Devolve 0 (ok) ou 1 (falha).
+int install_prepare(const std::filesystem::path& dir, std::array<std::string, 4> discs);

@@ -3,6 +3,8 @@ Koudelka PC
 
 ### Koudelka, Sacnoth's 1999 gothic horror RPG for the PlayStation, running natively on Windows as a static recompilation, built on your PC from your own discs.
 
+<a href="https://recomplauncher.com"><picture><source media="(prefers-color-scheme: dark)" srcset="https://recomplauncher.com/assets/press/launcher/badge-light.svg"><img alt="Get it on RecompLauncher" src="https://recomplauncher.com/assets/press/launcher/badge-dark.svg" height="48"></picture></a>
+
 ![Koudelka PC launcher](docs/images/launcher_home.jpg)
 
 **No game data is included.** The launcher takes your own copy of Koudelka (US version, 4 discs), translates the game's code to C and compiles it on your computer. Nothing is downloaded during installation.
@@ -42,6 +44,10 @@ Other regions (Japanese, European) are not supported yet.
 3. Choose your disc 1 image. Discs 2 to 4 are found automatically when they are in the same folder; otherwise, choose each one.
 4. Press **Install**. The launcher copies the discs, recompiles the game with the bundled compiler and assembles the game folder. This takes 5 to 15 minutes.
 5. When it finishes, press **Play**.
+
+### With RecompLauncher
+
+Koudelka PC ships a `recomplauncher.json`, so [RecompLauncher](https://recomplauncher.com) can install it in one click: pick your disc images on its setup screen, it checks the serials and runs the same recompilation (`Koudelka Launcher.exe --prepare`), then **Play** starts the game directly (`--play`). Graphics and sound options show on the game's page there, and your memory cards are backed up after every session. RecompLauncher installs every new release for you; the launcher has no updater of its own.
 
 Without a window:
 
@@ -98,7 +104,7 @@ Requirements: Git, Python 3.12 or newer, and the psxrecomp clang toolchain (CMak
 
 ```
 git clone --recursive https://github.com/Cho1409/koudelka-pc.git
-cd Koudelka
+cd koudelka-pc
 python psxrecomp/tools/title.py build --project-root . --mode release --disc "Disc/Koudelka (USA) (Disc 1).cue" "--cmake-arg=-DPSXRECOMP_BIOS_STEMS=OpenBIOS"
 ```
 
