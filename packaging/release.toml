@@ -14,9 +14,9 @@ cmake_args = ["-DPSX_SDL_BACKEND=SDL3", "-DPSX_PGXP_VARIANT=OFF"]
 # add per-title profile paths or reuse another build's training data.
 
 [aot]
-mode = "none"
-# Add a reviewed title AOT profile when one exists; the generic scaffold does
-# not invent title-specific overlay coverage.
+mode = "static"
+profile = "aot/overlays.json"
+# /BIN overlays (FIELD, BATTLE, MOVIE, CAPTURE, GAMEEND, EFFECT), see docs/RE_NOTES.md.
 
 [overlay_toolchain]
 ship = false
