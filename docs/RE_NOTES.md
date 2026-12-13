@@ -1,0 +1,77 @@
+# Notas de engenharia reversa: Koudelka (USA)
+
+Dados levantados com `kdtool` a partir das imagens CHD do usuário.
+Nenhum byte do jogo é versionado; só fatos e endereços.
+
+## Discos
+
+| Disco | Volume / serial | Executável de boot |
+|---|---|---|
+| 1 | SLUS_01051 | `SLUS_010.51` |
+| 2 | SLUS_01100 | `SLUS_011.00` |
+| 3 | SLUS_01101 | `SLUS_011.01` |
+| 4 | SLUS_01102 | `SLUS_011.02` |
+
+`SYSTEM.CNF` (igual nos 4, exceto o nome do BOOT): `TCB=4`, `EVENT=10`,
+`STACK=0x80180000`.
+
+**Os 4 executáveis são idênticos byte a byte** (SHA-1 `7DB0F45F…103A`,
+677 888 bytes). Só é preciso recompilar um. O nome muda por disco, então o
+runtime deve aceitar qualquer um dos quatro.
+
+## Executável principal
+
+| Campo | Valor |
+|---|---|
+| Entrada (`pc0`) | `0x800A0A20` |
+| `gp0` | 0 (o próprio código configura `$gp`) |
+| `.text` | `0x80010000`–`0x800B5000` (675 840 bytes) |
+| Pilha inicial | `0x801FFFF0` |
+
+Varredura estática (`kdtool exe`):
+
+- 168 960 instruções, 6 650 `JAL` para **1 640 alvos únicos** (candidatos a
+  função; o número real será maior por causa de funções só chamadas via ponteiro).
+- 3 741 `JR $ra`; **184 `JR reg`** (jump tables de `switch` e stubs de BIOS) e
+  **977 `JALR`** (ponteiros de função; uso intenso, típico de máquinas de
+  estado/tabelas de callbacks). Esses são os pontos que o recompilador precisa
+  resolver via tabela de dispatch.
+- Stubs de BIOS: 9 (A0), 29 (B0), 3 (C0). Conjunto pequeno, bom para HLE.
+- GTE: 109 comandos, 363 movs, 254 `LWC2`, 88 `SWC2`. O 3D fica em boa parte
+  nos overlays.
+- 216 `BREAK`: provavelmente checagens de divisão por zero geradas pelo
+  compilador (padrão do GCC da PsyQ), não código de depuração.
+
+## Overlays (`/BIN`)
+
+| Arquivo | Tamanho | Id no cabeçalho |
+|---|---|---|
+| `FIELD.BIN` | 211 632 | 4 |
+| `BATTLE.BIN` | 126 908 | 5 |
+| `MOVIE.BIN` | 89 272 | 6 |
+| `EFFECT.BIN` | 64 160 | ? |
+| `CAPTURE.BIN` | 50 220 | ? |
+| `GAMEEND.BIN` | 3 248 | ? |
+| `DISKNOn.BIN` | ~2 900 | único por disco |
+| `SECT.DAT` | 4 096 | tabela de setores? |
+
+- Todos os overlays, exceto `DISKNOn.BIN`, são **idênticos nos 4 discos**.
+- Os primeiros bytes têm um id (4, 5, 6) seguido de ponteiros na faixa
+  `0x800B…`, logo depois do fim do EXE (`0x800B5000`). Hipótese: região de
+  overlay compartilhada começando em `0x800B5000`, com um cabeçalho de tabela
+  de entradas. **A confirmar** traçando o código que carrega `/BIN/*.BIN`.
+
+## Sistema de arquivos
+
+~2 650 entradas no disco 1. Diretórios principais: `BDT`, `BGM`, `BTLBGM`,
+`DATA` (texturas `.TEX` da tela de título, `TITLE.SND`), `DISK`, `EFFECT`,
+`EVTSOUND`, `MDT`, `MENU`, `MGS`, `MODEL`, `MONSTER`, `MOTION`, `MOVIE`,
+`RURI`. Há um arquivo de preenchimento `_ZYXWVUT.ZYX` (~27 MB) no fim do disco.
+
+## Próximos passos
+
+1. Localizar no EXE o carregador de overlays (referências às strings
+   `\BIN\FIELD.BIN` etc.) e confirmar endereço de carga e formato do cabeçalho.
+2. Integrar o psxrecomp: gerar C do EXE e configurar os overlays (AOT por
+   endereço fixo, método `fixed_address_files`).
+3. Boot até a tela de título.

@@ -12,7 +12,10 @@ disc = [
   "Disc/Koudelka (USA) (Disc 3).chd",
   "Disc/Koudelka (USA) (Disc 4).chd",
 ]
-# serial = "SLUS-xxxxx"   # preencher após `kdtool info`
+# Os 4 discos têm o mesmo executável (nomes diferentes); ver docs/RE_NOTES.md.
+serial = "SLUS-01051"
+boot_exe = ["SLUS_010.51", "SLUS_011.00", "SLUS_011.01", "SLUS_011.02"]
+entry = 0x800A0A20
 
 [runtime]
 bios_hle = true
