@@ -67,3 +67,6 @@ psx_freeze_*.json
 psx_freeze_heartbeat.json
 psx_last_run_report.json
 
+
+# local playable package (contains recompiled game code)
+dist/

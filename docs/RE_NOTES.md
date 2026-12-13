@@ -138,6 +138,13 @@ Execução sem janela por 5.400 frames (90 s), capturando a cada 300:
   (Temporary Save, botão Círculo). Não cheguei a uma por automação.
 - Automação: no campo, o jogo precisa de ~20 quadros de botão pressionado.
 
+## Pacote local
+
+- `dist/KoudelkaPC`: o exe importa só DLLs do sistema. Ele lê `KoudelkaPC.game.toml`,
+  e os discos ficam na junção `disc` → `Disc/`. Testado sem argumentos: boot até o título, 99,99% nativo.
+- O empacotador do framework precisa do MSYS2 com ZLIB (`C:\msys64\mingw64`). O toolchain
+  `cmake-clang-v1` não tem zlib, e o configure falha em `recomp-persistence-core`.
+
 ## Próximos passos
 
 1. Localizar no EXE o carregador de overlays (referências às strings

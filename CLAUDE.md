@@ -111,9 +111,12 @@ de campo, leitura do memory card, boot direto pelo disco 2 e troca de disco
 durante o jogo. Nativo: 99,99%.
 
 Pendente:
-1. **Versão jogável:** testar o launcher normal (sem `--no-launcher`), a janela,
-   o controle e as configurações; montar a pasta de distribuição com
-   `packaging/release.toml` (ver `psxrecomp/docs/RELEASING_A_TITLE.md`).
+1. **Versão jogável:** existe a pasta local `dist/KoudelkaPC/` (ignorada pelo git;
+   montagem descrita no README). O exe roda dela sem argumentos. O launcher abre,
+   mas não foi inspecionado visualmente: capturar a tela pega o que o Adso está
+   usando, então **não capture a tela nem roube o foco**. O empacotador oficial
+   (`package_title_release.ps1`) falha por falta do MSYS2/ZLIB (`C:\msys64`).
+   `packaging/release.toml` já usa AOT `static`.
 2. **Melhorias de vídeo:** resolução interna (`[video] internal_resolution`,
    supersampling). Widescreen é difícil por causa dos cenários pré-renderizados.
 3. **O Adso vai testar jogando:** salvar e carregar (sala com [S]), troca de

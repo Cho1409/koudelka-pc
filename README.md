@@ -22,6 +22,21 @@ na largura inteira e há som. Os 4 discos estão
 configurados; troque com Ctrl+L ou F10. Ainda falta: testar a troca pedida pela
 história, conferir a qualidade do áudio e jogar além do início.
 
+## Pasta para jogar (local)
+
+Depois do build de release, monte a pasta `dist/KoudelkaPC` (ignorada pelo git, porque contém código do jogo recompilado; uso pessoal, não distribua):
+
+```powershell
+$d = "dist\KoudelkaPC"; New-Item -ItemType Directory -Force $d
+Copy-Item build\release\Koudelka.exe "$d\KoudelkaPC.exe"
+Copy-Item build\release\game.toml "$d\KoudelkaPC.game.toml"
+Copy-Item build\release\input.ini, build\release\keybinds.ini $d
+Copy-Item -Recurse -Force build\release\bios, build\release\assets, build\release\mods $d
+cmd /c mklink /J "$d\disc" "$PWD\Disc"
+```
+
+Abra `KoudelkaPC.exe`. O launcher permite escolher o disco (4 discos), o controle e a resolução interna (começa em 4x). Durante o jogo, Ctrl+L ou F10 troca de disco. O jogo salva em salas com [S] (Círculo > Temporary Save).
+
 ## Requisitos
 
 - Windows x64, CMake 3.20+, Ninja e clang (toolchain `cmake-clang-v1`)
