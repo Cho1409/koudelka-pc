@@ -23,6 +23,7 @@ do Dino Crisis Modern Edition. Leia isto antes de qualquer trabalho.
   e ganha uma linha em `tools/launcher/src/lang.cpp` com as quatro traduções.
   O `README.md` do GitHub é em inglês; as notas de desenvolvimento ficam em
   `docs/DEVELOPMENT.md` (português).
+- **PRs só em inglês:** título e descrição de pull requests sempre em inglês.
 - Para economizar tokens, delegue tarefas grandes e independentes a sessões
   novas, cada uma com um briefing que aponte para este arquivo.
 - `psxrecomp/CLAUDE.md` são as regras do **framework** (submódulo de terceiros).
