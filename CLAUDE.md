@@ -137,8 +137,11 @@ HEAD, libwebp, kdtool e um `git.exe` falso). Sem `KoudelkaPC.exe`, o launcher
 abre na página Instalação e recompila a partir do disco do jogador
 (`--install <disco1> [...]` sem janela; log em `setup/install.log`). Testado do
 zero: ~10 min, 99,985% nativo. Não use `PSX_DEPS_OFFLINE=1`: o psxrecomp o
-recusa mesmo com o libwebp pré-baixado. Cheats ainda só
-são guardados (`cheats.txt`); aplicá-los exige um mod de memória.
+recusa mesmo com o libwebp pré-baixado. Cheats: `src/cheats.c` (plugin do pacote
+`mods/preloaded/packages/slus-01051.cheats`, ligado por padrão) lê o `cheats.txt`
+ao iniciar e aplica os códigos a cada VBlank. Escritas em código só funcionam
+com equivalente nativo (stores listados em `[recompiler] mod_instruction_sites`);
+ver `docs/RE_NOTES.md`, seção Cheats.
 
 Pendente:
 1. **Versão jogável:** existe a pasta local `dist/KoudelkaPC/` (ignorada pelo git;

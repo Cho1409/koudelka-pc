@@ -40,6 +40,8 @@ known_crc32 = [
 seeds = "seeds/ghidra_funcs.txt"
 out_dir = "build/generated/game"
 strict = true
+# Stores the cheat engine (src/cheats.c) can redirect: the two code cheats.
+mod_instruction_sites = ["0x8008AFB4", "0x800621CC"]
 
 [runtime]
 window_title = "Koudelka PC"

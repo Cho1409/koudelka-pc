@@ -137,6 +137,36 @@ Execução sem janela por 5.400 frames (90 s), capturando a cada 300:
 - O pedido de troca da própria história (fim do disco 1) ainda não foi testado:
   precisa de um save perto do fim do disco.
 
+## Cheats
+
+- Motor em `src/cheats.c`, plugin `slus-01051.cheats` (pacote em
+  `mods/preloaded/packages/`, ligado por padrão). Lê o `cheats.txt` ao lado do
+  exe quando o plano de mods ativa (início do jogo) e aplica a cada VBlank, só
+  depois de `psx_mod_game_started()`. Tipos: 80 (16 bits), 30 (8 bits),
+  D0-D3 / E0-E3 (condição na linha seguinte). Outros tipos são ignorados e
+  contados na linha `koudelka cheats:` do stdout.
+- Escrever em código não adianta: o jogo roda C recompilado, não as palavras da
+  RAM (`psx_mod_write_code_word` marca a página, mas funções chamadas por `jal`
+  direto continuam nativas). Os cheats de código desta versão são "store vira
+  NOP" (`2400` na metade alta). Equivalente: o endereço efetivo do store é
+  desviado para uma área privada (`psx_mod_register_memory_address_plugin`), com
+  os stores em `[recompiler] mod_instruction_sites`:
+  - `0x8008AFB4` `sb v1, 0x8C(a0)` (Infinite Items and Ammo, `8008AFB6 2400`).
+    Testado: com o cheat, o tiro da SA Pistol na primeira batalha não desconta
+    (`0x801D9610` fica 5; sem o cheat vai a 4).
+  - `0x800621CC` `sw v0, 0x1C4(a1)` (Stop Timer, `800621CE 2400`). Não executou
+    até a primeira batalha, então o efeito ainda não foi visto.
+- Infinite Bonus Points (`D00B6D4A` + `800DCEEA`/`800DCF0A`) troca desvios no
+  overlay FIELD: sem equivalente, fica fora da lista padrão.
+- Endereços de RAM conferidos na primeira batalha: HP da primeira personagem em `0x801D13C8`
+  (169/169 sem cheat, 9999 com), nível em `0x801D142F` (99 com cheat).
+  `0x800A4540` (Reset Timer) é um contador de quadros escrito em `0x80019210`.
+  Os outros endereços vêm da lista consolidada (GameHacking / CodeTwink) sem
+  teste individual.
+- O launcher grava a lista consolidada (todos desligados) quando não existe
+  `cheats.txt`, e ligar um cheat desliga os que escrevem o mesmo endereço (ex.:
+  No Random Battles x Constant Random Battles).
+
 ## Memory card e jogo além da abertura
 
 - Cartões em `card1.mcd`/`card2.mcd` (128 KB, formato padrão) na pasta do
