@@ -100,6 +100,17 @@ Execução sem janela por 5.400 frames (90 s), capturando a cada 300:
 - Com NEW GAME + START/X repetidos, o jogo chega à **primeira batalha**
   (grade, personagem e inimigo renderizados), rodando o `BATTLE.BIN` nativo.
 
+## FMVs e áudio
+
+- FMVs em 24 bits (MDEC), 320x240, `display_x=128`: o vídeo ocupa a VRAM em
+  x=128..607 (480 halfwords = 320 px), ou seja, a largura inteira.
+- A faixa preta à direita vinha do runtime, que por padrão apaga 8 colunas à
+  direita de todo quadro de 24 bits (`[video] depth24_trailing_margin`). O
+  Koudelka cobre a largura toda, então usamos `depth24_trailing_margin = 0`.
+- Áudio gravado com `--capture-wav` (44,1 kHz estéreo, 2 min): som na abertura,
+  no menu e na batalha, sem clipping. A qualidade ainda não foi comparada com o
+  original.
+
 ## Próximos passos
 
 1. Localizar no EXE o carregador de overlays (referências às strings

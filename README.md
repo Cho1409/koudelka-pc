@@ -17,8 +17,9 @@ de engenharia reversa em [docs/RE_NOTES.md](docs/RE_NOTES.md).
 O executável recompilado faz o boot pela OpenBIOS (open source, sem BIOS da
 Sony), toca a abertura, mostra a tela de título e chega à primeira batalha.
 Os overlays de `/BIN` são compilados junto com o executável (perfil AOT em
-`aot/overlays.json`): 99,99% das instruções rodam nativas. Ainda falta: som
-verificado, FMVs deslocadas, troca de discos, jogar além do início.
+`aot/overlays.json`): 99,99% das instruções rodam nativas. As FMVs aparecem
+na largura inteira e há som. Ainda falta: troca de discos, conferir a
+qualidade do áudio e jogar além do início.
 
 ## Requisitos
 

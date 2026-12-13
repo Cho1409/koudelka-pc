@@ -42,6 +42,9 @@ overlay_cache = true
 [video]
 renderer = "opengl"
 aspect_ratio = "4:3"
+# Koudelka's MDEC uploads cover the full 320-px width (VRAM x=128..607), so the
+# 8-column black band the runtime blanks by default only hides valid picture.
+depth24_trailing_margin = 0
 
 [controller]
 default_mode = "digital"
