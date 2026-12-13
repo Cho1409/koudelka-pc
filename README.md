@@ -1,9 +1,9 @@
 # Koudelka PC
 
-Recompilação estática de **Koudelka** (PlayStation, 1999) para PC, em C.
+RecompilaÃ§Ã£o estÃ¡tica de **Koudelka** (PlayStation, 1999) para PC, em C.
 
-> Este repositório **não contém nenhum dado do jogo**. Você precisa da sua
-> própria cópia dos discos. O código do jogo é recompilado localmente a partir
+> Este repositÃ³rio **nÃ£o contÃ©m nenhum dado do jogo**. VocÃª precisa da sua
+> prÃ³pria cÃ³pia dos discos. O cÃ³digo do jogo Ã© recompilado localmente a partir
 > do seu disco.
 
 Inspirado em [Dino Crisis Modern Edition](https://github.com/Rotmill/Dino-Crisis-Modern-Edition)
@@ -12,7 +12,7 @@ Detalhes da abordagem em [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ## Estado
 
-Fase inicial: ferramentas de extração e análise do executável.
+Fase inicial: ferramentas de extraÃ§Ã£o e anÃ¡lise do executÃ¡vel.
 
 ## Requisitos
 
@@ -39,8 +39,8 @@ build/kdtool funcs   extracted/SLUS_xxx.xx > extracted/functions.csv
 
 Tudo em `extracted/` fica fora do git.
 
-## Licença
+## LicenÃ§a
 
-Código deste repositório: MIT. O framework de recompilação psxrecomp, quando
-integrado, mantém a própria licença (PolyForm Noncommercial 1.0.0).
-Koudelka é marca de seus respectivos donos.
+CÃ³digo deste repositÃ³rio: MIT. O framework de recompilaÃ§Ã£o psxrecomp, quando
+integrado, mantÃ©m a prÃ³pria licenÃ§a (PolyForm Noncommercial 1.0.0).
+Koudelka Ã© marca de seus respectivos donos.

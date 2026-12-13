@@ -1,18 +1,19 @@
 /*
- * kdtool - utilitário de análise para o projeto de recompilação de Koudelka.
+ * kdtool - utilitÃ¡rio de anÃ¡lise para o projeto de recompilaÃ§Ã£o de Koudelka.
  *
  *   kdtool info    <disco>                    volume, SYSTEM.CNF e raiz
- *   kdtool ls      <disco> [caminho]          lista um diretório (recursivo com -r)
+ *   kdtool ls      <disco> [caminho]          lista um diretÃ³rio (recursivo com -r)
  *   kdtool extract <disco> <caminho> <saida>  extrai um arquivo do ISO9660
  *   kdtool dump    <disco> <dir_saida>        extrai todo o sistema de arquivos
  *   kdtool exe     <arquivo.exe>              analisa um PS-X EXE
- *   kdtool funcs   <arquivo.exe>              CSV de candidatos a função
+ *   kdtool funcs   <arquivo.exe>              CSV de candidatos a funÃ§Ã£o
  *
  * <disco> pode ser .bin (2352), .iso (2048) ou .chd (com libchdr).
- * Nada extraído aqui deve ser versionado (ver .gitignore).
+ * Nada extraÃ­do aqui deve ser versionado (ver .gitignore).
  */
 #include "disc.h"
 #include "psxexe.h"
+#include "chd2cue.h"
 
 #include <stdlib.h>
 #include <string.h>
@@ -103,7 +104,7 @@ static int cmd_info(const char *disc)
         printf("SYSTEM.CNF:\n%s\n", txt);
         free(txt);
     } else {
-        printf("SYSTEM.CNF não encontrado\n");
+        printf("SYSTEM.CNF nÃ£o encontrado\n");
     }
     list_dir(&d, &root, "", 0, NULL);
     kd_disc_close(&d);
@@ -116,7 +117,7 @@ static int cmd_ls(const char *disc, const char *path, int recursive)
     if (kd_disc_open(&d, disc) != 0) return 1;
     kd_dirent dir;
     int rc = path ? kd_iso_find(&d, path, &dir) : kd_iso_root(&d, &dir, NULL);
-    if (rc != 0 || !dir.is_dir) { fprintf(stderr, "diretório não encontrado\n"); kd_disc_close(&d); return 1; }
+    if (rc != 0 || !dir.is_dir) { fprintf(stderr, "diretÃ³rio nÃ£o encontrado\n"); kd_disc_close(&d); return 1; }
     list_dir(&d, &dir, path ? path : "", recursive, NULL);
     kd_disc_close(&d);
     return 0;
@@ -128,7 +129,7 @@ static int cmd_extract(const char *disc, const char *path, const char *out)
     if (kd_disc_open(&d, disc) != 0) return 1;
     kd_dirent e;
     if (kd_iso_find(&d, path, &e) != 0 || e.is_dir) {
-        fprintf(stderr, "arquivo não encontrado: %s\n", path);
+        fprintf(stderr, "arquivo nÃ£o encontrado: %s\n", path);
         kd_disc_close(&d);
         return 1;
     }
@@ -157,7 +158,7 @@ static int cmd_exe(const char *path, int funcs)
     if (!buf) return 1;
     psxexe e;
     if (psxexe_parse(buf, len, &e) != 0) {
-        fprintf(stderr, "%s não é um PS-X EXE válido\n", path);
+        fprintf(stderr, "%s nÃ£o Ã© um PS-X EXE vÃ¡lido\n", path);
         free(buf);
         return 1;
     }
@@ -175,7 +176,8 @@ static void usage(void)
           "  kdtool extract <disco> <caminho> <saida>\n"
           "  kdtool dump    <disco> <dir_saida>\n"
           "  kdtool exe     <arquivo.exe>\n"
-          "  kdtool funcs   <arquivo.exe>\n", stderr);
+          "  kdtool funcs   <arquivo.exe>\n"
+          "  kdtool tocue   <disco.chd> <saida.cue>\n", stderr);
 }
 
 int main(int argc, char **argv)
@@ -195,6 +197,9 @@ int main(int argc, char **argv)
     if (!strcmp(cmd, "dump") && argc >= 4)    return cmd_dump(argv[2], argv[3]);
     if (!strcmp(cmd, "exe"))   return cmd_exe(argv[2], 0);
     if (!strcmp(cmd, "funcs")) return cmd_exe(argv[2], 1);
+#ifdef KD_WITH_CHD
+    if (!strcmp(cmd, "tocue") && argc >= 4) return kd_chd_to_cue(argv[2], argv[3]) ? 1 : 0;
+#endif
 
     usage();
     return 2;

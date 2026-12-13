@@ -1,9 +1,9 @@
 # ---------------------------------------------------------------
-# NUNCA versionar dados do jogo. Este repositório só contém código
-# e configuração; tudo que vem do disco é gerado localmente.
+# NUNCA versionar dados do jogo. Este repositÃ³rio sÃ³ contÃ©m cÃ³digo
+# e configuraÃ§Ã£o; tudo que vem do disco Ã© gerado localmente.
 # ---------------------------------------------------------------
 
-# Imagens de disco do usuário
+# Imagens de disco do usuÃ¡rio
 Disc/
 *.chd
 *.bin
@@ -22,7 +22,7 @@ Disc/
 *.BIN
 SCPH*
 
-# Executáveis e arquivos extraídos do disco
+# ExecutÃ¡veis e arquivos extraÃ­dos do disco
 extracted/
 SLUS_*
 SCUS_*
@@ -30,7 +30,7 @@ SCUS_*
 *.exe
 *.dll
 
-# Código C gerado pelo recompilador (deriva do executável original)
+# CÃ³digo C gerado pelo recompilador (deriva do executÃ¡vel original)
 generated/
 
 # Builds
@@ -57,3 +57,13 @@ overlay_captures.json
 *.swp
 Thumbs.db
 .DS_Store
+
+# Layout de título do psxrecomp
+saves/
+*.mcr
+
+# Relat�rios de execu��o do runtime
+psx_freeze_*.json
+psx_freeze_heartbeat.json
+psx_last_run_report.json
+
