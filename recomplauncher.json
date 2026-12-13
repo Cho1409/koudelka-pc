@@ -1,0 +1,149 @@
+{
+  "$schema": "https://recomplauncher.com/schema/recomplauncher.json",
+  "format": 1,
+  "name": "Koudelka PC",
+  "repo": "Cho1409/koudelka-pc",
+  "inputs": [
+    {
+      "id": "disc1",
+      "label": "Disc 1: Koudelka USA (SLUS-01051). Pick the .cue file (or a .chd).",
+      "help": "Only the USA release works. The game is recompiled on your PC from your own discs.",
+      "role": "disc",
+      "formats": [{ "type": "file", "extensions": ["cue", "chd", "bin"] }],
+      "check": { "ids": ["SLUS-01051"] }
+    },
+    {
+      "id": "disc2",
+      "optional": true,
+      "label": "Disc 2: Koudelka USA (SLUS-01100). Pick the .cue file (or a .chd).",
+      "role": "disc",
+      "formats": [{ "type": "file", "extensions": ["cue", "chd", "bin"] }],
+      "check": { "ids": ["SLUS-01100"] }
+    },
+    {
+      "id": "disc3",
+      "optional": true,
+      "label": "Disc 3: Koudelka USA (SLUS-01101). Pick the .cue file (or a .chd).",
+      "role": "disc",
+      "formats": [{ "type": "file", "extensions": ["cue", "chd", "bin"] }],
+      "check": { "ids": ["SLUS-01101"] }
+    },
+    {
+      "id": "disc4",
+      "optional": true,
+      "label": "Disc 4: Koudelka USA (SLUS-01102). Pick the .cue file (or a .chd).",
+      "role": "disc",
+      "formats": [{ "type": "file", "extensions": ["cue", "chd", "bin"] }],
+      "check": { "ids": ["SLUS-01102"] }
+    }
+  ],
+  "prepare": {
+    "program": ["Koudelka Launcher.exe"],
+    "args": [
+      "--prepare",
+      "--disc1={input:disc1}",
+      "--disc2={input:disc2}",
+      "--disc3={input:disc3}",
+      "--disc4={input:disc4}"
+    ],
+    "label": "Recompiling Koudelka from your discs (about 10 minutes)",
+    "done": ["{install}/KoudelkaPC.build"],
+    "keeps_copy": true
+  },
+  "start": {
+    "program": ["Koudelka Launcher.exe"],
+    "args": ["--play"]
+  },
+  "config": [
+    {
+      "id": "main",
+      "format": "toml",
+      "file": [{ "path": "{install}/settings.toml" }],
+      "new": {
+        "settings_format": "2",
+        "legacy_builtin_settings_migrated": "true"
+      }
+    }
+  ],
+  "settings": [
+    {
+      "id": "resolution",
+      "label": "Internal Resolution",
+      "help": "How sharp the 3D is drawn. Native is the PlayStation's own 320x240.",
+      "group": "Video",
+      "choices": [
+        { "label": "Native", "set": { "video/internal_resolution": "\"1x\"" } },
+        { "label": "2x", "set": { "video/internal_resolution": "\"2x\"" } },
+        { "label": "3x", "set": { "video/internal_resolution": "\"3x\"" } },
+        { "label": "4x", "set": { "video/internal_resolution": "\"4x\"" } },
+        { "label": "6x", "set": { "video/internal_resolution": "\"6x\"" } },
+        { "label": "8x", "set": { "video/internal_resolution": "\"8x\"" } }
+      ],
+      "defaults": { "video/internal_resolution": "\"4x\"" }
+    },
+    {
+      "id": "fullscreen",
+      "label": "Display Mode",
+      "group": "Video",
+      "choices": [
+        { "label": "Window", "set": { "video/fullscreen": "0" } },
+        { "label": "Borderless Fullscreen", "set": { "video/fullscreen": "1" } },
+        { "label": "Exclusive Fullscreen", "set": { "video/fullscreen": "2" } }
+      ],
+      "defaults": { "video/fullscreen": "0" }
+    },
+    {
+      "id": "vsync",
+      "label": "V-Sync",
+      "group": "Video",
+      "choices": [
+        { "label": "On", "set": { "video/vsync": "\"on\"" } },
+        { "label": "Off", "set": { "video/vsync": "\"off\"" } },
+        { "label": "Variable Refresh", "set": { "video/vsync": "\"vrr\"" } }
+      ],
+      "defaults": { "video/vsync": "\"on\"" }
+    },
+    {
+      "id": "renderer",
+      "label": "Renderer",
+      "group": "Video",
+      "advanced": true,
+      "choices": [
+        { "label": "OpenGL", "set": { "video/renderer": "\"opengl\"" } },
+        { "label": "Vulkan", "set": { "video/renderer": "\"vulkan\"" } },
+        { "label": "Software", "set": { "video/renderer": "\"software\"" } }
+      ],
+      "defaults": { "video/renderer": "\"opengl\"" }
+    },
+    {
+      "id": "crt",
+      "label": "Screen Filter",
+      "group": "Video",
+      "choices": [
+        { "label": "Off", "set": { "video/crt_filter": "\"raw\"" } },
+        { "label": "CRT TV", "set": { "video/crt_filter": "\"crt\"" } },
+        { "label": "Composite", "set": { "video/crt_filter": "\"composite\"" } },
+        { "label": "Trinitron", "set": { "video/crt_filter": "\"trinitron\"" } }
+      ],
+      "defaults": { "video/crt_filter": "\"raw\"" }
+    },
+    {
+      "id": "volume",
+      "label": "Volume",
+      "group": "Sound",
+      "slider": { "key": "audio/volume", "min": 0, "max": 100, "step": 5, "format": "%.0f" },
+      "defaults": { "audio/volume": "100" }
+    }
+  ],
+  "saves": ["{install}/saves/*.mcd"],
+  "folders": {
+    "game": [{ "path": "{install}/disc" }],
+    "saves": [{ "path": "{install}/saves" }],
+    "mods": [{ "path": "{install}/mods" }],
+    "logs": [{ "path": "{install}/setup" }]
+  },
+  "actions": [
+    { "id": "mods", "label": "Open Mods Folder", "open": "mods" },
+    { "id": "saves", "label": "Open Memory Cards Folder", "open": "saves" }
+  ]
+}
