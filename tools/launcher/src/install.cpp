@@ -13,6 +13,10 @@
 #include <functional>
 #include <algorithm>
 
+#ifndef KL_VERSION
+#define KL_VERSION "dev"
+#endif
+
 namespace {
 
 std::mutex g_mu;
@@ -228,8 +232,10 @@ void worker(fs::path dir, std::array<std::string, 4> discs, bool cleanup) {
     for (int i = 0; i < 4; ++i) {
         if (discs[i].empty()) continue;
         if (g_cancel) return fail("");
-        if (!prepare_disc(dir, i + 1, discs[i], (float)done / count, 1.0f / count))
+        if (!prepare_disc(dir, i + 1, discs[i], (float)done / count, 1.0f / count)) {
+            { std::lock_guard<std::mutex> k(g_mu); g_st.bad_disc = i + 1; }
             return fail(TF("Could not prepare disc %d. See the log.", i + 1));
+        }
         ++done;
     }
     set_progress(1);
@@ -337,4 +343,95 @@ int install_headless(const fs::path& dir, const std::array<std::string, 4>& disc
     install_start(dir, discs, false);
     g_thread.join();
     return install_status().ok ? 0 : 1;
+}
+
+// ---------------------------------------------------------------- RecompLauncher
+namespace {
+
+// O launcher é um programa de janela (WIN32): escreve direto no handle herdado.
+void out(const std::string& s) {
+    HANDLE h = GetStdHandle(STD_OUTPUT_HANDLE);
+    if (!h || h == INVALID_HANDLE_VALUE) return;
+    std::string line = s + "\n";
+    DWORD n;
+    WriteFile(h, line.data(), (DWORD)line.size(), &n, nullptr);
+    FlushFileBuffers(h);
+}
+
+std::string disc_cue(const fs::path& dir, int n) {
+    char name[64];
+    snprintf(name, sizeof name, kDiscName, n);
+    return U8(dir / "disc" / (std::string(name) + ".cue"));
+}
+
+}  // namespace
+
+int install_prepare(const fs::path& dir, std::array<std::string, 4> discs) {
+    // Marca de build: só é gravada no fim de uma build completa e apagada antes
+    // de começar, para que uma build interrompida nunca pareça pronta.
+    const fs::path stamp = dir / "KoudelkaPC.build";
+    const std::string want = std::string("koudelka-pc ") + KL_VERSION;
+    std::error_code ec;
+    bool any = false;
+    for (auto& d : discs) any |= !d.empty();
+    if (!any) {
+        TextDoc st;
+        if (fs::exists(dir / "KoudelkaPC.exe") && st.load(stamp) && !st.lines.empty() && trim(st.lines[0]) == want) {
+            out("progress 1 Already built");
+            return 0;
+        }
+        // Sem disco escolhido (keeps_copy): recompila a partir da cópia em disc/.
+        for (int n = 1; n <= 4; ++n)
+            if (fs::exists(fs::u8path(disc_cue(dir, n)))) discs[n - 1] = disc_cue(dir, n);
+        if (discs[0].empty()) {
+            out("wrong-input disc1 Pick your Koudelka (USA) Disc 1 (.cue, .chd or .bin).");
+            return 1;
+        }
+    }
+    fs::remove(stamp, ec);
+    if (!install_available(dir)) {
+        out("The setup files are missing (setup\\toolchain or setup\\source).");
+        out("Reinstall Koudelka PC, then press Set Up again.");
+        return 1;
+    }
+    out("progress 0 Preparing the discs");
+    install_start(dir, discs, true);
+    static const float base[3] = {0.0f, 0.1f, 0.95f}, span[3] = {0.1f, 0.85f, 0.05f};
+    std::string last;
+    ULONGLONG last_at = 0;
+    for (;;) {
+        InstallStatus st = install_status();
+        if (st.finished) break;
+        int s = std::clamp(st.step, 0, 2);
+        char line[512];
+        snprintf(line, sizeof line, "progress %.3f %s", base[s] + span[s] * st.progress, st.detail.c_str());
+        ULONGLONG now = GetTickCount64();
+        if (line != last || now - last_at > 60000) {  // repete a linha a cada minuto: não parece travado
+            out(line);
+            last = line;
+            last_at = now;
+        }
+        Sleep(500);
+    }
+    if (g_thread.joinable()) g_thread.join();
+    InstallStatus st = install_status();
+    if (!st.ok) {
+        size_t from = st.tail.size() > 8 ? st.tail.size() - 8 : 0;
+        for (size_t i = from; i < st.tail.size(); ++i) out(st.tail[i]);
+        if (st.bad_disc) {
+            out("wrong-input disc" + std::to_string(st.bad_disc) + " " + st.error);
+        } else {
+            out(st.error);
+        }
+        return 1;
+    }
+    std::ofstream f(stamp, std::ios::trunc);
+    f << want << "\n";
+    f.close();
+    if (!f) {
+        out("Could not write " + U8(stamp));
+        return 1;
+    }
+    out("progress 1 Ready");
+    return 0;
 }

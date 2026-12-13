@@ -493,11 +493,12 @@ static fs::path backup_card(const fs::path& card) {
 static PROCESS_INFORMATION g_proc{};
 static bool g_running = false;
 
-static void launch(SDL_Window* win) {
-    if (!save_all()) status(T("Warning: could not save all settings."));
+// Inicia KoudelkaPC.exe --no-launcher com o disco de boot escolhido. 0 = ok,
+// -1 = sem exe, senão o código do GetLastError.
+static int start_game() {
     if (g_backup_on_play) for (const auto& c : g_cards) if (c.valid) backup_card(c.path);
     fs::path exe = game_exe();
-    if (!fs::exists(exe)) { status(T("KoudelkaPC.exe not found in this folder.")); return; }
+    if (!fs::exists(exe)) return -1;
     fs::path disc = g_dir / fs::u8path(g_discs[g_boot_disc]);
     std::wstring cmd = L"\"" + exe.wstring() + L"\" --no-launcher";
     if (fs::exists(disc)) cmd += L" --disc \"" + disc.wstring() + L"\"";
@@ -506,10 +507,16 @@ static void launch(SDL_Window* win) {
     std::vector<wchar_t> buf(cmd.begin(), cmd.end());
     buf.push_back(0);
     if (!CreateProcessW(exe.wstring().c_str(), buf.data(), nullptr, nullptr, FALSE, 0, nullptr,
-                        g_dir.wstring().c_str(), &si, &g_proc)) {
-        status(TF("Failed to start the game (error %d).", (int)GetLastError()));
-        return;
-    }
+                        g_dir.wstring().c_str(), &si, &g_proc))
+        return (int)GetLastError();
+    return 0;
+}
+
+static void launch(SDL_Window* win) {
+    if (!save_all()) status(T("Warning: could not save all settings."));
+    int err = start_game();
+    if (err == -1) { status(T("KoudelkaPC.exe not found in this folder.")); return; }
+    if (err) { status(TF("Failed to start the game (error %d).", err)); return; }
     g_running = true;
     if (g_close_on_play) { SDL_Event q{}; q.type = SDL_EVENT_QUIT; SDL_PushEvent(&q); return; }
     SDL_HideWindow(win);
@@ -1336,6 +1343,39 @@ int main(int argc, char** argv) {
     wchar_t buf[MAX_PATH];
     GetModuleFileNameW(nullptr, buf, MAX_PATH);
     g_dir = fs::path(buf).parent_path();
+
+    // Modos do RecompLauncher (recomplauncher.json), sem janela:
+    //   --prepare [--disc1=<arquivo> ... --disc4=<arquivo>]   recompila a partir dos discos
+    //   --play                                                 abre o jogo direto, sem o launcher
+    for (int i = 1; i < argc; ++i) {
+        if (!strcmp(argv[i], "--prepare")) {
+            TextDoc l;
+            l.load(P("launcher.ini"));
+            lang_set(lang_from_code(unquote(l.get("launcher", "language"))));
+            // Caminhos em UTF-8 a partir da linha de comando larga (argv vem na página de código ANSI).
+            std::array<std::string, 4> d;
+            int wargc = 0;
+            LPWSTR* wargv = CommandLineToArgvW(GetCommandLineW(), &wargc);
+            for (int k = 1; wargv && k < wargc; ++k)
+                for (int n = 1; n <= 4; ++n) {
+                    std::wstring pre = L"--disc" + std::to_wstring(n) + L"=";
+                    if (!wcsncmp(wargv[k], pre.c_str(), pre.size()))
+                        d[n - 1] = fs::path(wargv[k] + pre.size()).u8string();
+                }
+            if (wargv) LocalFree(wargv);
+            return install_prepare(g_dir, d);
+        }
+        if (!strcmp(argv[i], "--play")) {
+            load_all();
+            if (start_game() != 0) return 1;
+            WaitForSingleObject(g_proc.hProcess, INFINITE);
+            DWORD code = 1;
+            GetExitCodeProcess(g_proc.hProcess, &code);
+            CloseHandle(g_proc.hProcess);
+            CloseHandle(g_proc.hThread);
+            return (int)code;
+        }
+    }
 
     if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD)) return 1;
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
