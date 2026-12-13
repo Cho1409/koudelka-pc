@@ -1,6 +1,12 @@
 """Monta o pacote do jogador: launcher + compilador + código-fonte, sem nada do jogo.
 
-Uso: python tools/launcher/package.py [pasta_destino] [--zip]
+Uso: python tools/launcher/package.py [pasta_destino] [--zip] [--webp <pasta>]
+
+  --zip    também gera dist/KoudelkaPC-v<VERSION>-Windows-x64.zip (o arquivo do
+           release no GitHub, no formato que o RecompLauncher instala)
+  --webp   código do libwebp já extraído. Sem ele, usa o de build/release/_deps
+           ou baixa o tarball fixado em psxrecomp/third_party/deps.manifest
+           (o workflow de release roda sem disco, então sem build do jogo)
 
 O jogador abre "Koudelka Launcher.exe", aponta o disco dele e o launcher
 recompila o jogo no PC dele (como o Dino Crisis Modern Edition). O pacote leva:
@@ -12,16 +18,20 @@ recompila o jogo no PC dele (como o Dino Crisis Modern Edition). O pacote leva:
   setup/deps/libwebp/            código do libwebp, para compilar sem internet
   setup/kdtool.exe               converte CHD em BIN/CUE
   setup/bin/git.exe              stub: as ferramentas pedem a revisão do git e aceitam "nogit"
+  recomplauncher.json            manifesto do RecompLauncher (instala, recompila e abre o jogo)
 
 Nenhum disco, BIOS, EXE do jogo ou C gerado entra no pacote. O código-fonte é o
 do commit atual (HEAD): faça commit antes de empacotar.
 """
+import hashlib
 import io
 import os
 import shutil
 import subprocess
 import sys
 import tarfile
+import tempfile
+import urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -71,12 +81,43 @@ def copy_toolchain(dest: Path):
     shutil.copytree(src, dest, ignore=ignore)
 
 
+def fetch_webp(dest: Path) -> Path:
+    """Baixa e confere (SHA-256) o libwebp fixado pelo psxrecomp."""
+    manifest = ROOT / "psxrecomp" / "third_party" / "deps.manifest"
+    for line in manifest.read_text(encoding="utf-8").splitlines():
+        f = line.split()
+        if len(f) >= 4 and f[0] == "psx_libwebp":
+            name, sha, url = f[1], f[2], f[3]
+            break
+    else:
+        sys.exit(f"psx_libwebp não está em {manifest}")
+    print("  baixando", url)
+    data = urllib.request.urlopen(url, timeout=120).read()
+    if hashlib.sha256(data).hexdigest() != sha:
+        sys.exit(f"SHA-256 do {name} não confere")
+    if dest.exists():
+        shutil.rmtree(dest)
+    dest.mkdir(parents=True)
+    with tarfile.open(fileobj=io.BytesIO(data)) as tar:
+        tar.extractall(dest, filter="data")
+    tops = [p for p in dest.iterdir()]
+    return tops[0] if len(tops) == 1 and tops[0].is_dir() else dest
+
+
 def main():
-    args = [a for a in sys.argv[1:] if not a.startswith("--")]
+    argv = sys.argv[1:]
+    webp_arg = None
+    if "--webp" in argv:
+        i = argv.index("--webp")
+        webp_arg = Path(argv[i + 1])
+        del argv[i:i + 2]
+    args = [a for a in argv if not a.startswith("--")]
     dst = Path(args[0]) if args else ROOT / "dist" / "KoudelkaPC_Setup"
     launcher = ROOT / "build" / "launcher" / "Koudelka Launcher.exe"
     kdtool = ROOT / "build" / "kdtool" / "kdtool.exe"
-    webp = ROOT / "build" / "release" / "_deps" / "psx_libwebp-src"
+    webp = webp_arg or ROOT / "build" / "release" / "_deps" / "psx_libwebp-src"
+    if not webp.exists():
+        webp = fetch_webp(Path(tempfile.mkdtemp(prefix="kpc-webp-")))
     for need in (launcher, kdtool, webp):
         if not need.exists():
             sys.exit(f"falta {need} (compile o launcher, o kdtool e um build de release antes)")
@@ -93,6 +134,7 @@ def main():
     Image.open(ROOT / "packaging/icon/koudelka.png").resize((192, 192), Image.LANCZOS).save(art / "emblem.png")
     for bg in sorted((ROOT / "packaging/launcher_bg").glob("bg_*.jpg")):
         shutil.copy2(bg, art / bg.name)
+    shutil.copy2(ROOT / "recomplauncher.json", dst / "recomplauncher.json")
     print("código-fonte (HEAD)")
     copy_source(setup / "source")
     print("libwebp")
@@ -102,8 +144,10 @@ def main():
     print("toolchain")
     copy_toolchain(setup / "toolchain")
     if "--zip" in sys.argv:
-        print("zip")
-        shutil.make_archive(str(dst), "zip", dst.parent, dst.name)
+        version = (ROOT / "VERSION").read_text(encoding="utf-8").strip()
+        base = dst.parent / f"KoudelkaPC-v{version}-Windows-x64"
+        print("zip", base.with_suffix(".zip").name)
+        shutil.make_archive(str(base), "zip", dst.parent, dst.name)
     print("ok", dst)
 
 

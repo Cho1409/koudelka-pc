@@ -1,0 +1,114 @@
+# Builds the player package (launcher + bundled compiler + source, no game data)
+# and, on a version tag, attaches it to a DRAFT GitHub release. Nothing is
+# published until a maintainer opens the draft and presses Publish.
+#
+#   git tag v0.1.0 && git push origin v0.1.0     -> draft release v0.1.0
+#   Actions > Release > Run workflow             -> zip as a workflow artifact only
+#
+# The zip follows the RecompLauncher layout: KoudelkaPC-v<VERSION>-Windows-x64.zip
+# with recomplauncher.json next to "Koudelka Launcher.exe".
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  TOOLCHAIN_TAG: v1.0.14   # retcomm cmake-clang-v1, same pin as CI and the local toolchain
+
+jobs:
+  package:
+    name: Player package (Windows x64)
+    runs-on: windows-latest
+    permissions:
+      contents: write   # only used to create the draft release on a tag
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Python packages
+        run: python -m pip install --disable-pip-version-check pillow
+      - name: Tag matches VERSION
+        if: startsWith(github.ref, 'refs/tags/')
+        shell: pwsh
+        run: |
+          $v = (Get-Content VERSION -Raw).Trim()
+          if ("v$v" -ne "${{ github.ref_name }}") { throw "tag ${{ github.ref_name }} does not match VERSION ($v)" }
+      - name: Repository hygiene
+        run: python tools/ci/check_repo.py
+      - name: Cache toolchain
+        id: tc
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/toolchain
+          key: cmake-clang-v1-windows-${{ env.TOOLCHAIN_TAG }}
+      - name: Download toolchain
+        if: steps.tc.outputs.cache-hit != 'true'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download $env:TOOLCHAIN_TAG -R RetroPortingToolKit/RetroPorting-Toolchains `
+            -p "cmake-clang-v1-windows-x64.zip" -D "$env:RUNNER_TEMP\tc-dl"
+          Expand-Archive "$env:RUNNER_TEMP\tc-dl\cmake-clang-v1-windows-x64.zip" "$env:RUNNER_TEMP\toolchain"
+      - name: Locate toolchain
+        shell: pwsh
+        run: |
+          $bin = Get-ChildItem "$env:RUNNER_TEMP\toolchain" -Recurse -Filter clang.exe | Select-Object -First 1
+          if (-not $bin) { throw "clang.exe not found in toolchain" }
+          $root = Split-Path (Split-Path $bin.FullName)
+          "PSXRECOMP_TOOLCHAIN_DIR=$root" >> $env:GITHUB_ENV
+          "$root\bin" >> $env:GITHUB_PATH
+      - name: Build kdtool and the launcher
+        shell: pwsh
+        run: |
+          cmake -S tools/kdtool -B build/kdtool -G Ninja -DCMAKE_C_COMPILER=clang
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cmake --build build/kdtool
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cmake -S tools/launcher -B build/launcher -G Ninja -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ `
+            -DCMAKE_BUILD_TYPE=Release "-DCMAKE_PREFIX_PATH=$env:PSXRECOMP_TOOLCHAIN_DIR\deps"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cmake --build build/launcher
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Package (no game data)
+        run: python tools/launcher/package.py dist/KoudelkaPC --zip
+      - name: Smoke test the package
+        shell: pwsh
+        run: |
+          $exe = "dist\KoudelkaPC\Koudelka Launcher.exe"
+          foreach ($f in $exe, "dist\KoudelkaPC\recomplauncher.json", "dist\KoudelkaPC\setup\kdtool.exe",
+                         "dist\KoudelkaPC\setup\toolchain\python\python.exe",
+                         "dist\KoudelkaPC\setup\source\psxrecomp\tools\title.py") {
+            if (-not (Test-Path $f)) { throw "missing $f" }
+          }
+          # --prepare with no discs and nothing built must refuse cleanly (exit 1, wrong-input disc1).
+          $out = & $exe --prepare | Out-String
+          Write-Host $out
+          if ($LASTEXITCODE -ne 1 -or $out -notmatch "wrong-input disc1") { throw "--prepare smoke test failed" }
+          Get-Item dist\KoudelkaPC-v*-Windows-x64.zip | ForEach-Object { "{0}  {1:N0} MB" -f $_.Name, ($_.Length / 1MB) }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: KoudelkaPC-Windows-x64
+          path: dist/KoudelkaPC-v*-Windows-x64.zip
+          compression-level: 0
+          retention-days: 14
+      - name: Draft release
+        if: startsWith(github.ref, 'refs/tags/')
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = "${{ github.ref_name }}"
+          $notes = "docs/release-notes/$tag.md"
+          if (-not (Test-Path $notes)) { throw "missing $notes" }
+          $zip = (Get-Item dist\KoudelkaPC-v*-Windows-x64.zip).FullName
+          gh release create $tag $zip --draft --title "Koudelka PC $tag" --notes-file $notes
