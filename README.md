@@ -89,7 +89,7 @@ mesma pasta), o launcher copia os discos para `disc/`, roda `title.py build` com
 o compilador do pacote e monta a pasta do jogo. O log fica em `setup/install.log`.
 Sem janela: `"Koudelka Launcher.exe" --install <disco1> [disco2 disco3 disco4]`.
 
-Os fundos são originais, em `packaging/launcher_bg/` (cenas góticas geradas para o projeto, sem arte do jogo; vão no pacote). O ícone do K
+Os fundos são originais, em `packaging/launcher_bg/` (catedral, foyer e pátio góticos enviados pelo Adso, sem arte do jogo; vão no pacote). O ícone do K
 gótico (`packaging/icon/koudelka.ico`, também usado no `KoudelkaPC.exe` via
 `title.toml`) é gerado por `tools/launcher/make_icon.py`.
 `"Koudelka Launcher.exe" --shots <pasta>` salva uma captura de cada página sem

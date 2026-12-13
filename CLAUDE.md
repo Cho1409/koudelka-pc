@@ -114,7 +114,7 @@ Launcher próprio: `tools/launcher/` gera `Koudelka Launcher.exe` (SDL3 + ImGui,
 páginas Início, Discos, Saves, Gráficos, Som, Controles, Cheats e Mods; ver o
 README). Gráficos e som vão para `settings.toml` (`[video]`/`[audio]`: os mods
 `psx.enhancement.*` de resolução, PGXP e CRT estão aposentados no runtime).
-Fundos originais (gerados com o Codex, tema Koudelka + Bloodborne, sem arte do jogo) em `packaging/launcher_bg/`; vão no pacote. A arte em `Koudelka_Art/` não é mais usada.
+Fundos originais (três imagens góticas que o Adso mandou: catedral, foyer e pátio; sem arte do jogo) em `packaging/launcher_bg/`; vão no pacote. A arte em `Koudelka_Art/` não é mais usada.
 Teste sem janela: `"Koudelka Launcher.exe" --shots <pasta>`.
 Pacote do jogador (nada do jogo é distribuído): `tools/launcher/package.py` gera
 `dist/KoudelkaPC_Setup` (~700 MB: launcher, toolchain, código via git archive
