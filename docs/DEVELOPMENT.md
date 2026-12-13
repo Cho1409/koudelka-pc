@@ -104,7 +104,7 @@ abrir janela.
 ## Build
 
 ```powershell
-git clone --recurse-submodules https://github.com/Cho1409/Koudelka.git
+git clone --recurse-submodules https://github.com/Cho1409/koudelka-pc.git
 cd Koudelka
 
 # 1. Ferramenta de disco (lê CHD) e conversão do disco 1 para BIN/CUE

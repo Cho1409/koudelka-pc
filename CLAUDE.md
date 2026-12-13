@@ -7,7 +7,7 @@ do Dino Crisis Modern Edition. Leia isto antes de qualquer trabalho.
 ## Pessoa e regras de trabalho
 
 - O dono é Adso (GitHub `Cho1409`). Ele escreve em português: **responda em português**.
-- Repositório: https://github.com/Cho1409/Koudelka. Trabalho na branch
+- Repositório: https://github.com/Cho1409/koudelka-pc. Trabalho na branch
   `scaffold/initial`, já publicada. Pode fazer commit e push nessa branch.
   **Pergunte antes de abrir PR** ou de mexer na `master`.
 - **Nunca faça commit** de discos, BIOS, o EXE do jogo (`SLUS_*`), arquivos

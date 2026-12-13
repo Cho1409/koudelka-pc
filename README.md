@@ -90,14 +90,14 @@ The language selector is at the bottom of the sidebar.
 
 ## Reporting problems
 
-Open an [issue](https://github.com/Cho1409/Koudelka/issues) with what happened, the disc you were on and, for installation problems, `setup\install.log`. Please do not attach game files, disc images or memory cards with copyrighted content.
+Open an [issue](https://github.com/Cho1409/koudelka-pc/issues) with what happened, the disc you were on and, for installation problems, `setup\install.log`. Please do not attach game files, disc images or memory cards with copyrighted content.
 
 ## Building it yourself
 
 Requirements: Git, Python 3.12 or newer, and the psxrecomp clang toolchain (CMake, Ninja, clang).
 
 ```
-git clone --recursive https://github.com/Cho1409/Koudelka.git
+git clone --recursive https://github.com/Cho1409/koudelka-pc.git
 cd Koudelka
 python psxrecomp/tools/title.py build --project-root . --mode release --disc "Disc/Koudelka (USA) (Disc 1).cue" "--cmake-arg=-DPSXRECOMP_BIOS_STEMS=OpenBIOS"
 ```

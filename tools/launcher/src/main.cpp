@@ -988,10 +988,10 @@ static void page_about() {
     ImGui::TextColored(GOLD, "Adso");
     ImGui::Spacing();
     if (big_button("GitHub project", ImVec2(230, 40), false))
-        ShellExecuteW(nullptr, L"open", L"https://github.com/Cho1409/Koudelka", nullptr, nullptr, SW_SHOWNORMAL);
+        ShellExecuteW(nullptr, L"open", L"https://github.com/Cho1409/koudelka-pc", nullptr, nullptr, SW_SHOWNORMAL);
     ImGui::SameLine();
     if (big_button("Report a bug", ImVec2(190, 40), false))
-        ShellExecuteW(nullptr, L"open", L"https://github.com/Cho1409/Koudelka/issues", nullptr, nullptr, SW_SHOWNORMAL);
+        ShellExecuteW(nullptr, L"open", L"https://github.com/Cho1409/koudelka-pc/issues", nullptr, nullptr, SW_SHOWNORMAL);
     ImGui::EndChild();
     ImGui::PopStyleColor(2);
 
