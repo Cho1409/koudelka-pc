@@ -15,9 +15,10 @@ de engenharia reversa em [docs/RE_NOTES.md](docs/RE_NOTES.md).
 ## Estado
 
 O executável recompilado faz o boot pela OpenBIOS (open source, sem BIOS da
-Sony) e toca o logo e a FMV de abertura. Ainda falta: compilar os overlays de
-`/BIN` (hoje rodam no interpretador), tela de título, jogo, som verificado,
-troca de discos.
+Sony), toca a abertura, mostra a tela de título e chega à primeira batalha.
+Os overlays de `/BIN` são compilados junto com o executável (perfil AOT em
+`aot/overlays.json`): 99,99% das instruções rodam nativas. Ainda falta: som
+verificado, FMVs deslocadas, troca de discos, jogar além do início.
 
 ## Requisitos
 

@@ -56,10 +56,18 @@ Varredura estática (`kdtool exe`):
 | `SECT.DAT` | 4 096 | tabela de setores? |
 
 - Todos os overlays, exceto `DISKNOn.BIN`, são **idênticos nos 4 discos**.
-- Os primeiros bytes têm um id (4, 5, 6) seguido de ponteiros na faixa
-  `0x800B…`, logo depois do fim do EXE (`0x800B5000`). Hipótese: região de
-  overlay compartilhada começando em `0x800B5000`, com um cabeçalho de tabela
-  de entradas. **A confirmar** traçando o código que carrega `/BIN/*.BIN`.
+- **Endereços de carga (confirmados):** `MOVIE`, `FIELD`, `BATTLE`, `CAPTURE`
+  (e provavelmente `GAMEEND`) carregam inteiros, sem relocação, em
+  **`0x800B6DF0`**; `EFFECT.BIN` carrega logo após o `BATTLE`, em
+  **`0x800D5DAC`** (os dois ficam residentes juntos na batalha).
+  Evidências: (1) dump de RAM pelo servidor de debug com `MOVIE.BIN` byte a
+  byte em `0x800B6DF0` (só 8 bytes de dados diferentes); (2) ~99% dos `JAL`
+  internos de cada arquivo caem em início de função com essa base; (3) o
+  extrator genérico do psxrecomp chega às mesmas bases sozinho.
+- Cabeçalho: palavra 0 é o id do módulo (4 FIELD, 5 BATTLE, 6 MOVIE, 7 CAPTURE,
+  8 GAMEEND, 9 EFFECT); palavras em `+0x10` e `+0x18` são ponteiros (entradas).
+- O jogo não referencia os arquivos por nome: lê por LBA (tabela em `SECT.DAT`?).
+- Perfil AOT em `aot/overlays.json` compila tudo isso junto com o executável.
 
 ## Sistema de arquivos
 
@@ -81,6 +89,16 @@ Execução sem janela por 5.400 frames (90 s), capturando a cada 300:
   uma faixa preta à direita. Hipótese: faixa de exibição horizontal (GP1
   0x06) ou largura do modo de vídeo. Investigar.
 - `bios_hle` não está disponível com a OpenBIOS; as chamadas de kernel ficam LLE.
+
+## Com overlays compilados (AOT estático)
+
+- Instruções interpretadas caíram de **60,3% para 0,01%**. O que sobra é um
+  stub da OpenBIOS em RAM (`0x281C`) e 6 palavras que o jogo reescreve no
+  próprio `.text` (`0x80095698`…).
+- Com START para pular a abertura, a **tela de título** aparece completa e
+  centralizada (o deslocamento horizontal só acontece nas FMVs).
+- Com NEW GAME + START/X repetidos, o jogo chega à **primeira batalha**
+  (grade, personagem e inimigo renderizados), rodando o `BATTLE.BIN` nativo.
 
 ## Próximos passos
 

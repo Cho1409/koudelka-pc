@@ -1,2 +1,3 @@
 [title]
 [build]
+static_overlays = true
