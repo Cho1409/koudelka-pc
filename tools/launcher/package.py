@@ -1,12 +1,12 @@
 """Monta o pacote do jogador: launcher + compilador + código-fonte, sem nada do jogo.
 
-Uso: python tools/launcher/package.py [pasta_destino] [--with-art] [--zip]
+Uso: python tools/launcher/package.py [pasta_destino] [--zip]
 
 O jogador abre "Koudelka Launcher.exe", aponta o disco dele e o launcher
 recompila o jogo no PC dele (como o Dino Crisis Modern Edition). O pacote leva:
 
   Koudelka Launcher.exe          o launcher (com o assistente de instalação)
-  assets/launcher/               emblema (e fundos, só com --with-art)
+  assets/launcher/               emblema e fundos originais
   setup/toolchain/               llvm-mingw + cmake + ninja + python (retcomm cmake-clang-v1)
   setup/source/                  este repositório e os submódulos, via git archive (HEAD)
   setup/deps/libwebp/            código do libwebp, para compilar sem internet
@@ -91,9 +91,8 @@ def main():
     art.mkdir(parents=True, exist_ok=True)
     from PIL import Image
     Image.open(ROOT / "packaging/icon/koudelka.png").resize((192, 192), Image.LANCZOS).save(art / "emblem.png")
-    if "--with-art" in sys.argv:
-        # Fundos com a arte local de Koudelka_Art: só para uso pessoal, não distribua.
-        subprocess.run([sys.executable, str(ROOT / "tools/launcher/stage.py"), str(dst)], check=True)
+    for bg in sorted((ROOT / "packaging/launcher_bg").glob("bg_*.jpg")):
+        shutil.copy2(bg, art / bg.name)
     print("código-fonte (HEAD)")
     copy_source(setup / "source")
     print("libwebp")

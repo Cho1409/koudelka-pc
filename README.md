@@ -60,7 +60,7 @@ Opções em "Padrão do jogo" não são gravadas. Build e montagem:
 ```powershell
 cmake -S tools/launcher -B build/launcher -G Ninja -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ -DCMAKE_BUILD_TYPE=Release "-DCMAKE_PREFIX_PATH=$env:PSXRECOMP_TOOLCHAIN_DIR\deps"
 cmake --build build/launcher
-python tools\launcher\stage.py   # copia o exe e os fundos de Koudelka_Art/ para dist\KoudelkaPC
+python tools\launcher\stage.py   # copia o exe e os fundos para dist\KoudelkaPC
 ```
 
 ### Pacote do jogador (recompilação no PC dele)
@@ -89,7 +89,7 @@ mesma pasta), o launcher copia os discos para `disc/`, roda `title.py build` com
 o compilador do pacote e monta a pasta do jogo. O log fica em `setup/install.log`.
 Sem janela: `"Koudelka Launcher.exe" --install <disco1> [disco2 disco3 disco4]`.
 
-A arte de fundo vem da pasta local `Koudelka_Art/` (fora do git). O ícone do K
+Os fundos são originais, em `packaging/launcher_bg/` (cenas góticas geradas para o projeto, sem arte do jogo; vão no pacote). O ícone do K
 gótico (`packaging/icon/koudelka.ico`, também usado no `KoudelkaPC.exe` via
 `title.toml`) é gerado por `tools/launcher/make_icon.py`.
 `"Koudelka Launcher.exe" --shots <pasta>` salva uma captura de cada página sem

@@ -960,7 +960,7 @@ static void page_about() {
     ImGui::PushTextWrapPos(0);
     ImGui::TextUnformatted("Feito com psxrecomp e recomp-ui (RetroPortingToolkit), Dear ImGui, SDL3, libchdr e "
                            "OpenBIOS. Inspirado em Dino Crisis Modern Edition, Parasite Eve PC e Dragon's Crown Pro PC. "
-                           "Licenças de terceiros na pasta setup/source.");
+                           "Fundos originais feitos para o launcher. Licenças de terceiros na pasta setup/source.");
     ImGui::PopTextWrapPos();
 }
 
