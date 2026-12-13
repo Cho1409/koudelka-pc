@@ -1,11 +1,11 @@
-# Koudelka PC — launcher próprio (SDL3 + OpenGL3 + Dear ImGui).
-# Usa o ImGui e o stb_image do submódulo recomp-ui só para leitura.
+# Koudelka PC ??? launcher pr??prio (SDL3 + OpenGL3 + Dear ImGui).
+# Usa o ImGui e o stb_image do subm??dulo recomp-ui s?? para leitura.
 cmake_minimum_required(VERSION 3.20)
 project(KoudelkaLauncher C CXX)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
-set(KOUDELKA_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/../.." CACHE PATH "Raiz do repositório")
+set(KOUDELKA_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/../.." CACHE PATH "Raiz do reposit??rio")
 set(UI "${KOUDELKA_ROOT}/recomp-ui/src/third_party")
 file(READ "${KOUDELKA_ROOT}/VERSION" KL_VERSION)
 string(STRIP "${KL_VERSION}" KL_VERSION)
@@ -16,6 +16,7 @@ add_executable(KoudelkaLauncher WIN32
     src/main.cpp
     src/store.cpp
     src/install.cpp
+    src/lang.cpp
     res/launcher.rc
     ${UI}/tinyfiledialogs.c
     ${UI}/imgui/imgui.cpp

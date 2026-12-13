@@ -1,8 +1,9 @@
-﻿#define WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <windows.h>
 #include "install.hpp"
 #include "store.hpp"
+#include "lang.hpp"
 
 #include <atomic>
 #include <cstdio>
@@ -50,14 +51,14 @@ std::wstring W(const std::string& s) {
 std::string U8(const fs::path& p) { auto s = p.u8string(); return std::string(s.begin(), s.end()); }
 std::string lower(std::string s) { std::transform(s.begin(), s.end(), s.begin(), ::tolower); return s; }
 
-// Roda um programa sem janela; cada linha da saÃ­da vai para o log e para on_line.
+// Roda um programa sem janela; cada linha da saída vai para o log e para on_line.
 int run(const std::wstring& cmdline, const fs::path& cwd, const std::vector<std::pair<std::wstring, std::wstring>>& env,
         const std::function<void(const std::string&)>& on_line) {
     SECURITY_ATTRIBUTES sa{sizeof sa, nullptr, TRUE};
     HANDLE rd, wr;
     if (!CreatePipe(&rd, &wr, &sa, 0)) return -1;
     SetHandleInformation(rd, HANDLE_FLAG_INHERIT, 0);
-    // Bloco de ambiente: o atual com as variÃ¡veis pedidas por cima.
+    // Bloco de ambiente: o atual com as variáveis pedidas por cima.
     std::wstring block;
     {
         LPWCH cur = GetEnvironmentStringsW();
@@ -145,7 +146,7 @@ bool prepare_disc(const fs::path& dir, int n, const std::string& src_u8, float b
     if (ext == ".chd") {
         std::wstring cmd = L"\"" + (dir / "setup" / "kdtool.exe").wstring() + L"\" tocue \"" + src.wstring() +
                            L"\" \"" + cue.wstring() + L"\"";
-        set_progress(base, "Convertendo o disco " + std::to_string(n) + " (CHD)...");
+        set_progress(base, TF("Converting disc %d (CHD)...", n));
         return run(cmd, dir, {}, nullptr) == 0 && fs::exists(cue);
     }
     std::vector<fs::path> bins;
@@ -168,7 +169,7 @@ bool prepare_disc(const fs::path& dir, int n, const std::string& src_u8, float b
         bins.push_back(src);
         cue_lines = {"@FILE BINARY", "  TRACK 01 MODE2/2352", "    INDEX 01 00:00:00"};
     } else {
-        log_line("Formato nÃ£o suportado: " + src_u8);
+        log_line("Formato não suportado: " + src_u8);
         return false;
     }
     if (bins.empty()) return false;
@@ -178,7 +179,7 @@ bool prepare_disc(const fs::path& dir, int n, const std::string& src_u8, float b
         if (l.rfind("@FILE", 0) == 0) {
             std::string bn = std::string(name) + (bins.size() > 1 ? " (Track " + std::to_string(k + 1) + ")" : "") + ".bin";
             fs::path dst = out / fs::u8path(bn);
-            set_progress(base, "Copiando o disco " + std::to_string(n) + "...");
+            set_progress(base, TF("Copying disc %d...", n));
             if (!fs::equivalent(bins[k], dst, ec) &&
                 !copy_big(bins[k], dst, base + span * k / bins.size(), span / bins.size())) {
                 log_line("Falha ao copiar " + U8(bins[k]));
@@ -210,7 +211,7 @@ void copy_tree(const fs::path& from, const fs::path& to, bool overwrite) {
 void worker(fs::path dir, std::array<std::string, 4> discs, bool cleanup) {
     auto fail = [&](const std::string& e) {
         std::lock_guard<std::mutex> k(g_mu);
-        g_st.error = g_cancel ? "InstalaÃ§Ã£o cancelada." : e;
+        g_st.error = g_cancel ? std::string(T("Installation canceled.")) : e;
         g_st.running = false;
         g_st.finished = true;
         g_st.ok = false;
@@ -220,7 +221,7 @@ void worker(fs::path dir, std::array<std::string, 4> discs, bool cleanup) {
     fs::path setup = dir / "setup", src = setup / "source", tc = setup / "toolchain";
 
     // 1. Discos
-    set_step(0, "Preparando os discos...");
+    set_step(0, T("Preparing the discs..."));
     int count = 0;
     for (auto& d : discs) count += !d.empty();
     int done = 0;
@@ -228,13 +229,13 @@ void worker(fs::path dir, std::array<std::string, 4> discs, bool cleanup) {
         if (discs[i].empty()) continue;
         if (g_cancel) return fail("");
         if (!prepare_disc(dir, i + 1, discs[i], (float)done / count, 1.0f / count))
-            return fail("NÃ£o consegui preparar o disco " + std::to_string(i + 1) + ". Veja o log.");
+            return fail(TF("Could not prepare disc %d. See the log.", i + 1));
         ++done;
     }
     set_progress(1);
 
-    // 2. Recompilar (tÃ­tulo -> C -> exe), tudo com o compilador do pacote.
-    set_step(1, "Lendo o disco e traduzindo o cÃ³digo do jogo para C...");
+    // 2. Recompilar (título -> C -> exe), tudo com o compilador do pacote.
+    set_step(1, T("Reading the disc and translating the game's code to C..."));
     char d1[64];
     snprintf(d1, sizeof d1, kDiscName, 1);
     fs::path disc1 = dir / "disc" / (std::string(d1) + ".cue");
@@ -251,20 +252,20 @@ void worker(fs::path dir, std::array<std::string, 4> discs, bool cleanup) {
                      // Ninja: "[12/345] ..." vira a barra de progresso.
                      int a, b;
                      if (l.size() > 2 && l[0] == '[' && sscanf(l.c_str(), "[%d/%d]", &a, &b) == 2 && b > 0)
-                         set_progress((float)a / b, "Compilando: " + std::to_string(a) + " de " + std::to_string(b) + " arquivos");
+                         set_progress((float)a / b, TF("Compiling: %d of %d files", a, b));
                      else if (l.find("recompil") != std::string::npos || l.find("codegen") != std::string::npos)
-                         set_progress(0, "Traduzindo o cÃ³digo do jogo para C...");
+                         set_progress(0, T("Translating the game's code to C..."));
                  });
     if (g_cancel) return fail("");
     fs::path out = src / "build" / "release";
     if (rc != 0 || !fs::exists(out / "Koudelka.exe"))
-        return fail("A recompilaÃ§Ã£o falhou (cÃ³digo " + std::to_string(rc) + "). Veja o log em setup\\install.log.");
+        return fail(TF("Recompilation failed (code %d). See the log in setup\\install.log.", rc));
 
     // 3. Montar a pasta de jogo.
-    set_step(2, "Montando a pasta do jogo...");
+    set_step(2, T("Assembling the game folder..."));
     std::error_code ec;
     fs::copy_file(out / "Koudelka.exe", dir / "KoudelkaPC.exe", fs::copy_options::overwrite_existing, ec);
-    if (ec) return fail("NÃ£o consegui copiar o KoudelkaPC.exe: " + ec.message());
+    if (ec) return fail(TF("Could not copy KoudelkaPC.exe: %s", ec.message().c_str()));
     fs::copy_file(out / "game.toml", dir / "KoudelkaPC.game.toml", fs::copy_options::overwrite_existing, ec);
     for (const char* f : {"input.ini", "keybinds.ini"})
         if (!fs::exists(dir / f)) fs::copy_file(out / f, dir / f, ec);
@@ -274,10 +275,10 @@ void worker(fs::path dir, std::array<std::string, 4> discs, bool cleanup) {
     fs::create_directories(dir / "saves", ec);
     set_progress(0.8f);
     if (cleanup) {
-        log_line("Apagando os arquivos temporÃ¡rios da compilaÃ§Ã£o...");
+        log_line("Apagando os arquivos temporários da compilação...");
         fs::remove_all(src / "build", ec);
     }
-    set_progress(1, "Pronto.");
+    set_progress(1, T("Ready."));
     std::lock_guard<std::mutex> k(g_mu);
     g_st.running = false;
     g_st.finished = true;

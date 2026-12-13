@@ -14,6 +14,15 @@ do Dino Crisis Modern Edition. Leia isto antes de qualquer trabalho.
   extraídos, C gerado, `build/`, `saves/`, `*.mcd`/`*.mcr` nem `overlay_captures.json`.
   O `.gitignore` já cobre isso: confira com `git status` antes de cada commit.
 - Não publique quadros do jogo em lugares públicos.
+- **O repositório é público: segurança em primeiro lugar.** Antes de cada commit,
+  confira `git status` e o diff: nada de dados do jogo, segredos, tokens, senhas,
+  e-mails, caminhos com o nome de usuário do Windows (use `$env:USERPROFILE`) nem
+  arquivos pessoais. Capturas do launcher podem ir para o repo; quadros do jogo não.
+- **Idiomas:** o launcher é em inglês por padrão, com PT-BR, japonês, russo e
+  chinês simplificado. Todo texto novo da interface vai em inglês dentro de `T()`
+  e ganha uma linha em `tools/launcher/src/lang.cpp` com as quatro traduções.
+  O `README.md` do GitHub é em inglês; as notas de desenvolvimento ficam em
+  `docs/DEVELOPMENT.md` (português).
 - Para economizar tokens, delegue tarefas grandes e independentes a sessões
   novas, cada uma com um briefing que aponte para este arquivo.
 - `psxrecomp/CLAUDE.md` são as regras do **framework** (submódulo de terceiros).
@@ -115,7 +124,7 @@ páginas Início, Discos, Saves, Gráficos, Som, Controles, Cheats e Mods; ver o
 README). Gráficos e som vão para `settings.toml` (`[video]`/`[audio]`: os mods
 `psx.enhancement.*` de resolução, PGXP e CRT estão aposentados no runtime).
 Fundos originais (três imagens góticas que o Adso mandou: catedral, foyer e pátio; sem arte do jogo) em `packaging/launcher_bg/`; vão no pacote. A arte em `Koudelka_Art/` não é mais usada.
-Teste sem janela: `"Koudelka Launcher.exe" --shots <pasta>`.
+Teste sem janela: `"Koudelka Launcher.exe" --shots <pasta> [--lang ja]` (en, pt-BR, ja, ru, zh-CN).
 Pacote do jogador (nada do jogo é distribuído): `tools/launcher/package.py` gera
 `dist/KoudelkaPC_Setup` (~700 MB: launcher, toolchain, código via git archive
 HEAD, libwebp, kdtool e um `git.exe` falso). Sem `KoudelkaPC.exe`, o launcher
@@ -127,7 +136,7 @@ são guardados (`cheats.txt`); aplicá-los exige um mod de memória.
 
 Pendente:
 1. **Versão jogável:** existe a pasta local `dist/KoudelkaPC/` (ignorada pelo git;
-   montagem descrita no README). O exe roda dela sem argumentos. O launcher abre,
+   montagem descrita em `docs/DEVELOPMENT.md`). O exe roda dela sem argumentos. O launcher abre,
    mas não foi inspecionado visualmente: capturar a tela pega o que o Adso está
    usando, então **não capture a tela nem roube o foco**. O empacotador oficial
    (`package_title_release.ps1`) falha por falta do MSYS2/ZLIB (`C:\msys64`).

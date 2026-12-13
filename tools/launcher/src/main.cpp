@@ -36,6 +36,7 @@
 #include <chrono>
 #include "store.hpp"
 #include "install.hpp"
+#include "lang.hpp"
 #include "tinyfiledialogs.h"
 
 #ifndef KL_VERSION
@@ -93,14 +94,63 @@ static const ImVec4 OKC(0.55f, 0.75f, 0.45f, 1.0f);
 static const ImVec4 BADC(0.85f, 0.35f, 0.30f, 1.0f);
 static ImU32 U(const ImVec4& c, float a = -1) { ImVec4 x = c; if (a >= 0) x.w = a; return ImGui::GetColorU32(x); }
 
-static ImFont* add_font(ImGuiIO& io, std::initializer_list<const char*> files, float size) {
-    static const ImWchar ranges[] = {0x0020, 0x00FF, 0x2013, 0x2026, 0x2190, 0x2193, 0x25C6, 0x25C6, 0};
+// Fontes: a principal (serifada ou gótica) e, mescladas, uma serifada com cirílico
+// e uma fonte CJK do Windows. Só entram os glifos do texto do idioma atual, então
+// o atlas continua pequeno mesmo em japonês e chinês.
+static ImVector<ImWchar> g_ranges;
+static bool g_fonts_dirty = false;
+
+static fs::path find_font(std::initializer_list<const char*> files) {
     for (const char* f : files) {
         fs::path p = fs::u8path(f);
         if (p.is_relative()) p = g_dir / p;
-        if (fs::exists(p)) return io.Fonts->AddFontFromFileTTF(p.string().c_str(), size, nullptr, ranges);
+        if (fs::exists(p)) return p;
     }
-    return io.Fonts->AddFontDefault();
+    return {};
+}
+
+static void build_ranges(ImGuiIO& io) {
+    ImFontGlyphRangesBuilder b;
+    static const ImWchar base[] = {0x0020, 0x00FF, 0x2013, 0x2026, 0x2190, 0x2193, 0x25C6, 0x25C6, 0x25A1, 0x25CB,
+                                   0x3000, 0x3003, 0xFF01, 0xFF5E, 0};
+    b.AddRanges(base);
+    b.AddRanges(io.Fonts->GetGlyphRangesCyrillic());
+    for (const std::string& t : lang_all_text(lang_get())) b.AddText(t.c_str());
+    for (int l = 0; l < LANG_COUNT; ++l) b.AddText(lang_name(l));
+    g_ranges.clear();
+    b.BuildRanges(&g_ranges);
+}
+
+static ImFont* add_font(ImGuiIO& io, std::initializer_list<const char*> files, float size, bool bold = false) {
+    fs::path main = find_font(files);
+    ImFont* f = main.empty() ? io.Fonts->AddFontDefault()
+                             : io.Fonts->AddFontFromFileTTF(main.string().c_str(), size, nullptr, g_ranges.Data);
+    ImFontConfig merge;
+    merge.MergeMode = true;
+    fs::path cyr = find_font({bold ? "C:/Windows/Fonts/georgiab.ttf" : "C:/Windows/Fonts/georgia.ttf",
+                              "C:/Windows/Fonts/times.ttf", "C:/Windows/Fonts/arial.ttf"});
+    if (!cyr.empty() && cyr != main) io.Fonts->AddFontFromFileTTF(cyr.string().c_str(), size, &merge, g_ranges.Data);
+    fs::path cjk = lang_get() == LANG_JA
+        ? find_font({"C:/Windows/Fonts/YuGothM.ttc", "C:/Windows/Fonts/meiryo.ttc", "C:/Windows/Fonts/msgothic.ttc", "C:/Windows/Fonts/msyh.ttc"})
+        : find_font({"C:/Windows/Fonts/msyh.ttc", "C:/Windows/Fonts/simsun.ttc", "C:/Windows/Fonts/YuGothM.ttc", "C:/Windows/Fonts/meiryo.ttc"});
+    if (!cjk.empty()) io.Fonts->AddFontFromFileTTF(cjk.string().c_str(), size, &merge, g_ranges.Data);
+    return f;
+}
+
+static void build_fonts(ImGuiIO& io) {
+    io.Fonts->Clear();
+    build_ranges(io);
+    const float scale = 1.0f;
+    const char* serif[] = {"C:/Windows/Fonts/georgia.ttf", "assets/fonts/LatoLatin-Regular.ttf"};
+    const char* serif_b[] = {"C:/Windows/Fonts/georgiab.ttf", "assets/fonts/LatoLatin-Bold.ttf"};
+    const char* goth[] = {"C:/Windows/Fonts/OLDENGL.TTF", "C:/Windows/Fonts/georgiab.ttf", "assets/fonts/LatoLatin-Bold.ttf"};
+    F_body = add_font(io, {serif[0], serif[1]}, 18 * scale);
+    F_bold = add_font(io, {serif_b[0], serif_b[1]}, 19 * scale, true);
+    F_small = add_font(io, {serif[0], serif[1]}, 15 * scale);
+    F_side = add_font(io, {serif[0], serif[1]}, 21 * scale);
+    F_title = add_font(io, {goth[0], goth[1], goth[2]}, 40 * scale, true);
+    F_huge = add_font(io, {goth[0], goth[1], goth[2]}, 104 * scale, true);
+    io.FontDefault = F_body;
 }
 
 static void apply_style() {
@@ -152,16 +202,16 @@ static void ornament(float w) {
 
 static void heading(const char* title, const char* subtitle) {
     ImGui::PushFont(F_title);
-    ImGui::TextColored(GOLD, "%s", title);
+    ImGui::TextColored(GOLD, "%s", T(title));
     ImGui::PopFont();
-    if (subtitle) ImGui::TextColored(MUTED, "%s", subtitle);
+    if (subtitle) ImGui::TextColored(MUTED, "%s", T(subtitle));
     ornament(ImGui::GetContentRegionAvail().x);
 }
 
 static void section(const char* name) {
     ImGui::Spacing();
     ImGui::PushFont(F_bold);
-    ImGui::TextColored(GOLD, "%s", name);
+    ImGui::TextColored(GOLD, "%s", T(name));
     ImGui::PopFont();
 }
 
@@ -171,10 +221,45 @@ static bool big_button(const char* label, ImVec2 size, bool primary) {
     ImGui::PushStyleColor(ImGuiCol_ButtonHovered, primary ? ImVec4(0.58f, 0.09f, 0.07f, 1) : ImVec4(0.30f, 0.09f, 0.06f, 1));
     ImGui::PushStyleColor(ImGuiCol_Text, primary ? ImVec4(1.0f, 0.86f, 0.52f, 1) : PARCH);
     ImGui::PushStyleColor(ImGuiCol_Border, GOLD_DIM);
-    bool r = ImGui::Button(label, size);
+    bool r = ImGui::Button((std::string(T(label)) + "###" + label).c_str(), size);
     ImGui::PopStyleColor(4);
     ImGui::PopFont();
     return r;
+}
+
+// Texto com quebra de linha que também quebra entre ideogramas (o ImGui só quebra
+// em espaços, o que estraga parágrafos em japonês e chinês).
+static void para(const char* text, ImVec4 col = ImVec4(0, 0, 0, 0), float width = 0) {
+    if (col.w == 0) col = ImGui::GetStyleColorVec4(ImGuiCol_Text);
+    float wrap = width > 0 ? width : ImGui::GetContentRegionAvail().x;
+    ImFont* font = ImGui::GetFont();
+    float fs = ImGui::GetFontSize();
+    auto cjk = [](unsigned c) { return c >= 0x2E80 && c < 0xA000 || c >= 0xF900 && c < 0xFB00 || c >= 0xFF00 && c < 0xFFF0; };
+    const char* s = text;
+    while (*s) {
+        const char *p = s, *brk = nullptr;
+        float w = 0;
+        while (*p && *p != '\n') {
+            unsigned c;
+            int n = ImTextCharFromUtf8(&c, p, nullptr);
+            float cw = font->CalcTextSizeA(fs, FLT_MAX, 0, p, p + n).x;
+            if (w + cw > wrap && p != s) break;
+            if (c == ' ' || cjk(c)) brk = c == ' ' ? p + 1 : p;  // pode quebrar antes de um ideograma
+            w += cw;
+            p += n;
+            if (cjk(c)) brk = p;  // ou depois dele
+        }
+        const char* end = p;
+        if (*p && *p != '\n' && brk && brk > s) end = brk;
+        const char* line_end = end;
+        while (line_end > s && line_end[-1] == ' ') --line_end;
+        ImGui::PushStyleColor(ImGuiCol_Text, col);
+        ImGui::TextUnformatted(s, line_end);
+        ImGui::PopStyleColor();
+        s = end;
+        if (*s == '\n') ++s;
+        while (*s == ' ') ++s;
+    }
 }
 
 static void help(const char* text) {
@@ -182,9 +267,7 @@ static void help(const char* text) {
     ImGui::TextColored(GOLD_DIM, "(?)");
     if (ImGui::IsItemHovered()) {
         ImGui::BeginTooltip();
-        ImGui::PushTextWrapPos(380);
-        ImGui::TextUnformatted(text);
-        ImGui::PopTextWrapPos();
+        para(T(text), ImVec4(0, 0, 0, 0), 380);
         ImGui::EndTooltip();
     }
 }
@@ -192,7 +275,7 @@ static void help(const char* text) {
 // Rótulo à esquerda, controle alinhado numa coluna.
 static void label(const char* text) {
     ImGui::AlignTextToFramePadding();
-    ImGui::TextUnformatted(text);
+    ImGui::TextUnformatted(T(text));
     ImGui::SameLine(250);
     ImGui::SetNextItemWidth(280);
 }
@@ -209,19 +292,19 @@ struct Opt {
     int sel = -1; bool changed = false;
 };
 static Opt C_ires{"video", "internal_resolution", false, {"1x", "2x", "3x", "4x", "5x", "6x", "8x"},
-    {"Nativa (320x240)", "2x (640x480)", "3x (960x720)", "4x (1280x960)", "5x (1600x1200)", "6x (1920x1440)", "8x (2560x1920)"}};
-static Opt C_geom{"video", "geometry_correction", true, {"false", "true"}, {"Desligada", "Ligada"}};
-static Opt C_persp{"video", "perspective_texturing", true, {"false", "true"}, {"Desligada", "Ligada"}};
-static Opt C_smooth{"video", "antialiasing", true, {"false", "true"}, {"Nítida (pixels)", "Suave (linear)"}};
+    {"Native (320x240)", "2x (640x480)", "3x (960x720)", "4x (1280x960)", "5x (1600x1200)", "6x (1920x1440)", "8x (2560x1920)"}};
+static Opt C_geom{"video", "geometry_correction", true, {"false", "true"}, {"Off", "On"}};
+static Opt C_persp{"video", "perspective_texturing", true, {"false", "true"}, {"Off", "On"}};
+static Opt C_smooth{"video", "antialiasing", true, {"false", "true"}, {"Sharp (pixels)", "Smooth (linear)"}};
 static Opt C_texf{"video", "texture_filtering", false, {"nearest", "bilinear", "stable", "xbr"},
-    {"Pixels (nearest)", "Bilinear", "Bilinear estável (só 3D)", "xBR"}};
+    {"Pixels (nearest)", "Bilinear", "Stable bilinear (3D only)", "xBR"}};
 static Opt C_fmv{"video", "fmv_filter", false, {"nearest", "bilinear", "sharp", "bicubic"},
-    {"Pixels (nearest)", "Bilinear", "Nítido", "Bicúbico"}};
-static Opt C_dither{"video", "dithering", false, {"off", "on", "fine"}, {"Desligado", "Original", "Fino"}};
+    {"Pixels (nearest)", "Bilinear", "Sharp", "Bicubic"}};
+static Opt C_dither{"video", "dithering", false, {"off", "on", "fine"}, {"Off", "Original", "Fine"}};
 static Opt C_crt{"video", "crt_filter", false, {"raw", "crt", "composite", "trinitron"},
-    {"Desligado", "TV CRT", "Composto", "Trinitron"}};
-static Opt C_scan{"video", "scanlines", true, {"false", "true"}, {"Desligadas", "Ligadas"}};
-static Opt C_audio{"audio", "spu_hq", true, {"false", "true"}, {"Desligado", "Ligado"}};
+    {"Off", "CRT TV", "Composite", "Trinitron"}};
+static Opt C_scan{"video", "scanlines", true, {"false", "true"}, {"Off", "On"}};
+static Opt C_audio{"audio", "spu_hq", true, {"false", "true"}, {"Off", "On"}};
 static Opt* g_opts[] = {&C_ires, &C_geom, &C_persp, &C_smooth, &C_texf, &C_fmv, &C_dither, &C_crt, &C_scan, &C_audio};
 
 struct Setting { const char* section; const char* key; bool changed = false; };
@@ -281,10 +364,10 @@ static void load_cheats() {
 
 static void save_cheats() {
     TextDoc d;
-    d.lines = {"# Koudelka PC - cheats (codigos GameShark / Action Replay de PS1).",
-               "# [x] = ligado, [ ] = desligado. Uma linha por codigo: AAAAAAAA VVVV", ""};
+    d.lines = {"# Koudelka PC - cheats (PS1 GameShark / Action Replay codes).",
+               "# [x] = on, [ ] = off. One code per line: AAAAAAAA VVVV", ""};
     for (const auto& c : g_cheats) {
-        d.lines.push_back(std::string(c.on ? "[x] " : "[ ] ") + (c.name.empty() ? "Sem nome" : c.name));
+        d.lines.push_back(std::string(c.on ? "[x] " : "[ ] ") + (c.name.empty() ? "Untitled" : c.name));
         size_t a = 0;
         while (a <= c.codes.size()) {
             size_t b = c.codes.find('\n', a);
@@ -382,6 +465,7 @@ static bool save_all() {
     g_lini.set("launcher", "boot_disc", std::to_string(g_boot_disc));
     g_lini.set("launcher", "backup_saves", g_backup_on_play ? "true" : "false");
     g_lini.set("launcher", "close_on_play", g_close_on_play ? "true" : "false");
+    g_lini.set("launcher", "language", lang_code(lang_get()));
     ok &= g_lini.save(P("launcher.ini"));
     save_cheats();
     return ok;
@@ -410,10 +494,10 @@ static PROCESS_INFORMATION g_proc{};
 static bool g_running = false;
 
 static void launch(SDL_Window* win) {
-    if (!save_all()) status("Atenção: não consegui salvar todas as configurações.");
+    if (!save_all()) status(T("Warning: could not save all settings."));
     if (g_backup_on_play) for (const auto& c : g_cards) if (c.valid) backup_card(c.path);
     fs::path exe = game_exe();
-    if (!fs::exists(exe)) { status("Não encontrei KoudelkaPC.exe nesta pasta."); return; }
+    if (!fs::exists(exe)) { status(T("KoudelkaPC.exe not found in this folder.")); return; }
     fs::path disc = g_dir / fs::u8path(g_discs[g_boot_disc]);
     std::wstring cmd = L"\"" + exe.wstring() + L"\" --no-launcher";
     if (fs::exists(disc)) cmd += L" --disc \"" + disc.wstring() + L"\"";
@@ -423,7 +507,7 @@ static void launch(SDL_Window* win) {
     buf.push_back(0);
     if (!CreateProcessW(exe.wstring().c_str(), buf.data(), nullptr, nullptr, FALSE, 0, nullptr,
                         g_dir.wstring().c_str(), &si, &g_proc)) {
-        status("Falha ao iniciar o jogo (erro " + std::to_string(GetLastError()) + ").");
+        status(TF("Failed to start the game (error %d).", (int)GetLastError()));
         return;
     }
     g_running = true;
@@ -462,19 +546,19 @@ static void handle_capture(const SDL_Event& e) {
 
 // ---------------------------------------------------------------- páginas
 enum Page { PG_HOME, PG_DISCS, PG_SAVES, PG_VIDEO, PG_SOUND, PG_CONTROLS, PG_CHEATS, PG_MODS, PG_ABOUT, PG_INSTALL, PG_COUNT };
-static const char* k_pages[PG_COUNT] = {"Início", "Discos", "Saves", "Gráficos", "Som", "Controles", "Cheats", "Mods", "Sobre", "Instalação"};
+static const char* k_pages[PG_COUNT] = {"Home", "Discs", "Saves", "Graphics", "Sound", "Controls", "Cheats", "Mods", "About", "Install"};
 static const char* k_bg[PG_COUNT] = {"home", "discs", "saves", "video", "sound", "controls", "cheats", "mods", "about", "install"};
 static int g_page = PG_HOME;
 static bool g_need_install = false;  // sem KoudelkaPC.exe: só a página de instalação
 static SDL_Window* g_win;
 
 static bool combo_choice(const char* id, Opt& c) {
-    const char* preview = c.sel < 0 ? "Padrão do jogo" : c.labels[c.sel];
+    const char* preview = c.sel < 0 ? T("Game default") : T(c.labels[c.sel]);
     bool changed = false;
     if (ImGui::BeginCombo(id, preview)) {
-        if (ImGui::Selectable("Padrão do jogo", c.sel < 0) && c.sel >= 0) { c.sel = -1; changed = true; }
+        if (ImGui::Selectable(T("Game default"), c.sel < 0) && c.sel >= 0) { c.sel = -1; changed = true; }
         for (int i = 0; i < (int)c.labels.size(); ++i)
-            if (ImGui::Selectable(c.labels[i], c.sel == i) && c.sel != i) { c.sel = i; changed = true; }
+            if (ImGui::Selectable(T(c.labels[i]), c.sel == i) && c.sel != i) { c.sel = i; changed = true; }
         ImGui::EndCombo();
     }
     if (changed) c.changed = true;
@@ -482,9 +566,9 @@ static bool combo_choice(const char* id, Opt& c) {
 }
 
 static void combo_int(const char* id, int* v, const std::vector<const char*>& items, bool* dirty) {
-    if (ImGui::BeginCombo(id, items[*v])) {
+    if (ImGui::BeginCombo(id, T(items[*v]))) {
         for (int i = 0; i < (int)items.size(); ++i)
-            if (ImGui::Selectable(items[i], *v == i) && *v != i) { *v = i; *dirty = true; }
+            if (ImGui::Selectable(T(items[i]), *v == i) && *v != i) { *v = i; *dirty = true; }
         ImGui::EndCombo();
     }
 }
@@ -497,49 +581,47 @@ static void page_home() {
     ImGui::TextColored(GOLD, "Koudelka");
     ImGui::PopFont();
     ImGui::PushFont(F_bold);
-    ImGui::TextColored(PARCH, "Gales, 1898. O mosteiro de Nemeton guarda os seus mortos.");
+    ImGui::TextColored(PARCH, T("Wales, 1898. The Nemeton monastery keeps its dead."));
     ImGui::PopFont();
     ImGui::Dummy(ImVec2(0, 8));
     ornament(420);
     ImGui::Dummy(ImVec2(0, 8));
-    if (big_button("Jogar", ImVec2(260, 64), true)) launch(g_win);
+    if (big_button("Play", ImVec2(260, 64), true)) launch(g_win);
     ImGui::Dummy(ImVec2(0, 16));
 
     ImGui::BeginChild("resumo", ImVec2(460, 0), ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeY);
     fs::path disc = g_dir / fs::u8path(g_discs[g_boot_disc]);
-    ImGui::TextColored(MUTED, "Disco de início");
+    ImGui::TextColored(MUTED, "%s", T("Boot disc"));
     ImGui::SameLine(170);
-    ImGui::Text("Disco %d", g_boot_disc + 1);
+    ImGui::Text(T("Disc %d"), g_boot_disc + 1);
     ImGui::SameLine();
-    ImGui::TextColored(fs::exists(disc) ? OKC : BADC, fs::exists(disc) ? "pronto" : "não encontrado");
-    ImGui::TextColored(MUTED, "Memory cards");
+    ImGui::TextColored(fs::exists(disc) ? OKC : BADC, "%s", fs::exists(disc) ? T("ready") : T("not found"));
+    ImGui::TextColored(MUTED, "%s", T("Memory cards"));
     ImGui::SameLine(170);
-    ImGui::Text("%d arquivo(s), %d save(s)", (int)g_cards.size(), card_saves());
-    ImGui::TextColored(MUTED, "Resolução interna");
+    ImGui::Text(T("%d file(s), %d save(s)"), (int)g_cards.size(), card_saves());
+    ImGui::TextColored(MUTED, "%s", T("Internal resolution"));
     ImGui::SameLine(170);
-    ImGui::TextUnformatted(C_ires.sel < 0 ? "Padrão do jogo" : C_ires.labels[C_ires.sel]);
-    ImGui::TextColored(MUTED, "Executável");
+    ImGui::TextUnformatted(C_ires.sel < 0 ? T("Game default") : T(C_ires.labels[C_ires.sel]));
+    ImGui::TextColored(MUTED, "%s", T("Executable"));
     ImGui::SameLine(170);
     ImGui::TextColored(fs::exists(game_exe()) ? OKC : BADC, "%s", game_exe().filename().string().c_str());
     ImGui::EndChild();
     ImGui::Dummy(ImVec2(0, 6));
     ImGui::BeginChild("dica", ImVec2(460, 0), ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeY);
-    ImGui::PushTextWrapPos(0);
-    ImGui::TextColored(MUTED, "Durante o jogo, F10 ou Ctrl+L abre o menu (troca de disco, salvar estado, vídeo). "
-                              "O jogo só grava no memory card nas salas marcadas com [S].");
-    ImGui::PopTextWrapPos();
+    para(T("In game, F10 or Ctrl+L opens the menu (disc swap, save state, video). "
+                                      "The game only writes to the memory card in rooms marked [S]."), MUTED);
     ImGui::EndChild();
 }
 
 static void page_discs() {
-    heading("Discos", "Koudelka ocupa 4 discos. Escolha por qual o jogo deve começar.");
+    heading("Discs", "Koudelka spans 4 discs. Choose which one the game starts from.");
     ImGui::BeginChild("discs", ImVec2(0, 0), ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeY);
     static const char* serials[] = {"SLUS-01051", "SLUS-01100", "SLUS-01101", "SLUS-01102"};
     if (ImGui::BeginTable("t", 4, ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerH)) {
-        ImGui::TableSetupColumn("Início", ImGuiTableColumnFlags_WidthFixed, 70);
-        ImGui::TableSetupColumn("Disco", ImGuiTableColumnFlags_WidthFixed, 120);
-        ImGui::TableSetupColumn("Serial", ImGuiTableColumnFlags_WidthFixed, 130);
-        ImGui::TableSetupColumn("Arquivo");
+        ImGui::TableSetupColumn(T("Boot"), ImGuiTableColumnFlags_WidthFixed, 70);
+        ImGui::TableSetupColumn(T("Disc"), ImGuiTableColumnFlags_WidthFixed, 120);
+        ImGui::TableSetupColumn(T("Serial"), ImGuiTableColumnFlags_WidthFixed, 130);
+        ImGui::TableSetupColumn(T("File"));
         ImGui::TableHeadersRow();
         for (int i = 0; i < (int)g_discs.size(); ++i) {
             ImGui::TableNextRow();
@@ -549,39 +631,37 @@ static void page_discs() {
             ImGui::PopID();
             ImGui::TableNextColumn();
             ImGui::AlignTextToFramePadding();
-            ImGui::Text("Disco %d", i + 1);
+            ImGui::Text(T("Disc %d"), i + 1);
             ImGui::TableNextColumn();
             ImGui::TextColored(MUTED, "%s", i < 4 ? serials[i] : "");
             ImGui::TableNextColumn();
             bool ok = fs::exists(g_dir / fs::u8path(g_discs[i]));
-            ImGui::TextColored(ok ? OKC : BADC, "%s", ok ? "encontrado" : "faltando");
+            ImGui::TextColored(ok ? OKC : BADC, "%s", ok ? T("found") : T("missing"));
             ImGui::SameLine();
             ImGui::TextColored(MUTED, "%s", g_discs[i].c_str());
         }
         ImGui::EndTable();
     }
     ImGui::EndChild();
-    section("Troca de disco durante o jogo");
-    ImGui::PushTextWrapPos(0);
-    ImGui::TextUnformatted("Quando a história pedir o próximo disco, abra o menu com F10 ou Ctrl+L e escolha o disco "
-                           "pedido. Não é preciso fechar o jogo. Começar por outro disco só serve para continuar um "
-                           "save que já está nele.");
-    ImGui::PopTextWrapPos();
+    section("Changing discs during play");
+    para(T("When the story asks for the next disc, open the menu with F10 or Ctrl+L and pick the requested disc. "
+                             "There is no need to close the game. Starting from another disc is only useful to continue a "
+                             "save that is already on it."));
     ImGui::Spacing();
-    if (ImGui::Button("Abrir pasta dos discos")) open_folder((g_dir / fs::u8path(g_discs[0])).parent_path());
+    if (ImGui::Button(T("Open disc folder"))) open_folder((g_dir / fs::u8path(g_discs[0])).parent_path());
 }
 
 static void page_saves() {
-    heading("Saves", "Memory cards do jogo (pasta saves). Faça backups antes de arriscar.");
-    ImGui::Checkbox("Fazer backup automático dos cartões sempre que eu clicar em Jogar", &g_backup_on_play);
-    if (ImGui::Button("Atualizar")) scan_cards();
+    heading("Saves", "Game memory cards (saves folder). Make backups before taking risks.");
+    ImGui::Checkbox(T("Back up the cards automatically every time I click Play"), &g_backup_on_play);
+    if (ImGui::Button(T("Refresh"))) scan_cards();
     ImGui::SameLine();
-    if (ImGui::Button("Abrir pasta de saves")) open_folder(P("saves"));
+    if (ImGui::Button(T("Open saves folder"))) open_folder(P("saves"));
     ImGui::SameLine();
-    if (ImGui::Button("Abrir backups")) open_folder(P("saves/backups"));
+    if (ImGui::Button(T("Open backups"))) open_folder(P("saves/backups"));
     if (g_cards.empty()) {
         ImGui::Spacing();
-        ImGui::TextColored(MUTED, "Nenhum memory card ainda. Ele é criado na primeira vez que o jogo grava.");
+        ImGui::TextColored(MUTED, "%s", T("No memory card yet. It is created the first time the game saves."));
         return;
     }
     static std::string confirm;  // caminho do backup a restaurar
@@ -592,30 +672,30 @@ static void page_saves() {
         section(card.path.filename().string().c_str());
         ImGui::BeginChild("card", ImVec2(0, 0), ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeY);
         if (!card.valid) {
-            ImGui::TextColored(BADC, "Arquivo não reconhecido como memory card de 128 KB.");
+            ImGui::TextColored(BADC, "%s", T("File not recognized as a 128 KB memory card."));
         } else {
-            ImGui::TextColored(MUTED, "%d save(s), %d bloco(s) livre(s) de 15", (int)card.saves.size(), card.free_blocks);
+            ImGui::TextColored(MUTED, T("%d save(s), %d of 15 blocks free"), (int)card.saves.size(), card.free_blocks);
             if (!card.saves.empty() && ImGui::BeginTable("s", 3, ImGuiTableFlags_RowBg)) {
-                ImGui::TableSetupColumn("Bloco", ImGuiTableColumnFlags_WidthFixed, 60);
-                ImGui::TableSetupColumn("Tamanho", ImGuiTableColumnFlags_WidthFixed, 80);
-                ImGui::TableSetupColumn("Save");
+                ImGui::TableSetupColumn(T("Block"), ImGuiTableColumnFlags_WidthFixed, 60);
+                ImGui::TableSetupColumn(T("Size"), ImGuiTableColumnFlags_WidthFixed, 80);
+                ImGui::TableSetupColumn(T("Save"));
                 ImGui::TableHeadersRow();
                 for (auto& s : card.saves) {
                     ImGui::TableNextRow();
                     ImGui::TableNextColumn(); ImGui::Text("%d", s.first_block);
-                    ImGui::TableNextColumn(); ImGui::Text("%d bloco%s", s.blocks, s.blocks > 1 ? "s" : "");
+                    ImGui::TableNextColumn(); ImGui::Text(T("%d block(s)"), s.blocks);
                     ImGui::TableNextColumn(); ImGui::TextUnformatted(s.title.c_str());
                     ImGui::SameLine(); ImGui::TextColored(MUTED, "%s", s.code.c_str());
                 }
                 ImGui::EndTable();
             }
         }
-        if (ImGui::Button("Fazer backup agora")) {
+        if (ImGui::Button(T("Back up now"))) {
             fs::path b = backup_card(card.path);
-            status(b.empty() ? "Falha no backup." : "Backup salvo em saves/backups/" + b.filename().string());
+            status(b.empty() ? std::string(T("Backup failed.")) : TF("Backup saved to saves/backups/%s", b.filename().string().c_str()));
         }
         ImGui::SameLine();
-        if (ImGui::Button("Restaurar um backup...")) ImGui::OpenPopup("restore");
+        if (ImGui::Button(T("Restore a backup..."))) ImGui::OpenPopup("restore");
         if (ImGui::BeginPopup("restore")) {
             std::error_code ec;
             std::vector<fs::path> list;
@@ -623,7 +703,7 @@ static void page_saves() {
                 for (const auto& e : fs::directory_iterator(P("saves/backups"), ec))
                     if (e.path().filename().string().rfind(card.path.stem().string() + "_", 0) == 0) list.push_back(e.path());
             std::sort(list.rbegin(), list.rend());
-            if (list.empty()) ImGui::TextColored(MUTED, "Nenhum backup deste cartão.");
+            if (list.empty()) ImGui::TextColored(MUTED, "%s", T("No backups of this card."));
             for (auto& b : list)
                 if (ImGui::Selectable(b.filename().string().c_str())) { confirm = b.string(); confirm_target = card.path; }
             ImGui::EndPopup();
@@ -631,21 +711,22 @@ static void page_saves() {
         ImGui::EndChild();
         ImGui::PopID();
     }
-    if (!confirm.empty()) ImGui::OpenPopup("Restaurar backup?");
-    if (ImGui::BeginPopupModal("Restaurar backup?", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
-        ImGui::Text("Substituir %s por\n%s?", confirm_target.filename().string().c_str(), fs::path(confirm).filename().string().c_str());
-        ImGui::TextColored(MUTED, "O cartão atual ganha um backup antes, então dá para voltar atrás.");
-        if (ImGui::Button("Restaurar", ImVec2(140, 0))) {
+    std::string modal = std::string(T("Restore backup?")) + "###restore_modal";
+    if (!confirm.empty()) ImGui::OpenPopup(modal.c_str());
+    if (ImGui::BeginPopupModal(modal.c_str(), nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
+        ImGui::Text(T("Replace %s with\n%s?"), confirm_target.filename().string().c_str(), fs::path(confirm).filename().string().c_str());
+        ImGui::TextColored(MUTED, "%s", T("The current card is backed up first, so you can undo this."));
+        if (ImGui::Button(T("Restore"), ImVec2(140, 0))) {
             backup_card(confirm_target);
             std::error_code ec;
             fs::copy_file(confirm, confirm_target, fs::copy_options::overwrite_existing, ec);
-            status(ec ? "Falha ao restaurar." : "Backup restaurado.");
+            status(ec ? T("Restore failed.") : T("Backup restored."));
             scan_cards();
             confirm.clear();
             ImGui::CloseCurrentPopup();
         }
         ImGui::SameLine();
-        if (ImGui::Button("Cancelar", ImVec2(140, 0))) { confirm.clear(); ImGui::CloseCurrentPopup(); }
+        if (ImGui::Button(T("Cancel"), ImVec2(140, 0))) { confirm.clear(); ImGui::CloseCurrentPopup(); }
         ImGui::EndPopup();
     }
 }
@@ -664,121 +745,119 @@ static void preset(int level) {
 }
 
 static void page_video() {
-    heading("Gráficos", "Resolução, janela e filtros. As mudanças valem na próxima vez que o jogo abrir.");
-    ImGui::TextColored(MUTED, "Predefinições:");
+    heading("Graphics", "Resolution, window and filters. Changes apply the next time the game starts.");
+    ImGui::TextColored(MUTED, "%s", T("Presets:"));
     ImGui::SameLine();
-    if (ImGui::Button("Original")) preset(0);
+    if (ImGui::Button(T("Original"))) preset(0);
     ImGui::SameLine();
-    if (ImGui::Button("Equilibrado")) preset(1);
+    if (ImGui::Button(T("Balanced"))) preset(1);
     ImGui::SameLine();
-    if (ImGui::Button("Alto")) preset(2);
+    if (ImGui::Button(T("High"))) preset(2);
 
-    section("Tela");
-    label("Renderizador");
+    section("Display");
+    label("Renderer");
     combo_int("##ren", &s_renderer, {"OpenGL", "Vulkan", "Software"}, &d_renderer);
-    help("OpenGL é o padrão e o mais testado com Koudelka. Vulkan costuma ter menos atraso; Software é o modo de referência, lento.");
-    label("Modo de exibição");
-    combo_int("##fs", &s_fullscreen, {"Janela", "Tela cheia (sem borda)", "Tela cheia exclusiva"}, &d_fullscreen);
-    label("Tamanho da janela");
+    help("OpenGL is the default and the most tested with Koudelka. Vulkan usually has less latency; Software is the reference mode and is slow.");
+    label("Display mode");
+    combo_int("##fs", &s_fullscreen, {"Window", "Fullscreen (borderless)", "Exclusive fullscreen"}, &d_fullscreen);
+    label("Window size");
     combo_int("##w", &s_width, {"960 x 720", "1280 x 960", "1600 x 1200", "1920 x 1440", "2560 x 1920", "2880 x 2160"}, &d_width);
-    label("Sincronia vertical");
-    combo_int("##vs", &s_vsync, {"Desligada", "Ligada", "VRR (G-Sync / FreeSync)"}, &d_vsync);
+    label("Vertical sync");
+    combo_int("##vs", &s_vsync, {"Off", "On", "VRR (G-Sync / FreeSync)"}, &d_vsync);
 
-    section("Imagem");
-    label("Resolução interna");
+    section("Image");
+    label("Internal resolution");
     combo_choice("##ires", C_ires);
-    help("Renderiza os modelos 3D em resolução maior. Os cenários de Koudelka são pré-renderizados e continuam em 320x240.");
-    label("Correção de geometria (PGXP)");
+    help("Renders the 3D models at a higher resolution. Koudelka's backgrounds are pre-rendered and stay at 320x240.");
+    label("Geometry correction (PGXP)");
     combo_choice("##geom", C_geom);
-    help("Tira o tremido dos polígonos 3D.");
-    label("Perspectiva das texturas");
+    help("Removes the wobble from 3D polygons.");
+    label("Texture perspective");
     combo_choice("##persp", C_persp);
-    help("Corrige as texturas que entortam no chão e nas paredes 3D.");
-    label("Suavização da imagem");
+    help("Fixes textures that warp on 3D floors and walls.");
+    label("Image smoothing");
     combo_choice("##sm", C_smooth);
-    label("Filtro de texturas");
+    label("Texture filter");
     combo_choice("##tf", C_texf);
-    label("Filtro dos vídeos (FMV)");
+    label("Video filter (FMV)");
     combo_choice("##fmv", C_fmv);
     label("Dithering");
     combo_choice("##dith", C_dither);
-    help("O PS1 usa um padrão de pontos para simular mais cores. Fino deixa o padrão menos visível em resoluções altas.");
-    label("Filtro CRT");
+    help("The PS1 uses a dot pattern to simulate more colors. Fine makes the pattern less visible at high resolutions.");
+    label("CRT filter");
     combo_choice("##crt", C_crt);
-    help("Simula uma TV de tubo.");
+    help("Simulates a tube TV.");
     label("Scanlines");
     combo_choice("##scan", C_scan);
     ImGui::Spacing();
-    ImGui::TextColored(MUTED, "Widescreen não é oferecido: os cenários pré-renderizados só existem em 4:3.");
+    ImGui::TextColored(MUTED, "%s", T("Widescreen is not offered: the pre-rendered backgrounds only exist in 4:3."));
 }
 
 static void page_sound() {
-    heading("Som", "Volume e qualidade do áudio.");
-    section("Saída");
-    label("Volume geral");
+    heading("Sound", "Audio volume and quality.");
+    section("Output");
+    label("Master volume");
     if (ImGui::SliderInt("##vol", &s_volume, 0, 100, "%d%%")) d_volume = true;
-    label("Áudio aprimorado");
+    label("Enhanced audio");
     combo_choice("##hq", C_audio);
-    help("Interpolação de alta qualidade do SPU (o chip de som do PS1). Deixa a música e as vozes mais limpas.");
+    help("High-quality interpolation for the SPU (the PS1 sound chip). Makes music and voices cleaner.");
     ImGui::Spacing();
-    ImGui::PushTextWrapPos(0);
-    ImGui::TextColored(MUTED, "As opções de som do próprio jogo (estéreo/mono, volume de música e efeitos) continuam no "
-                              "menu Config dentro do jogo e ficam gravadas no memory card.");
-    ImGui::PopTextWrapPos();
+    para(T("The game's own sound options (stereo/mono, music and effects volume) are still in the "
+                                      "in-game Config menu and are saved to the memory card."), MUTED);
 }
 
 static const char* k_inputs[][2] = {
-    {"up", "Cima"}, {"down", "Baixo"}, {"left", "Esquerda"}, {"right", "Direita"},
-    {"cross", "X (confirmar)"}, {"circle", "Círculo"}, {"square", "Quadrado"}, {"triangle", "Triângulo"},
+    {"up", "Up"}, {"down", "Down"}, {"left", "Left"}, {"right", "Right"},
+    {"cross", "X (confirm)"}, {"circle", "Circle"}, {"square", "Square"}, {"triangle", "Triangle"},
     {"l1", "L1"}, {"r1", "R1"}, {"l2", "L2"}, {"r2", "R2"}, {"l3", "L3"}, {"r3", "R3"},
     {"start", "Start"}, {"select", "Select"}};
 
 static void restore_file(const char* name, TextDoc& doc) {
     fs::path b = P(name);
     b += ".orig";
-    if (doc.load(b)) status(std::string(name) + " voltou ao padrão (salve para gravar).");
+    if (doc.load(b)) status(TF("%s restored to default (save to keep it).", name));
 }
 
 static void page_controls() {
-    heading("Controles", "Clique num botão e aperte a tecla ou o botão do controle. Esc cancela.");
-    ImGui::TextColored(MUTED, "Controles conectados: %d", (int)g_pads.size());
+    heading("Controls", "Click a button and press the key or controller button. Esc cancels.");
+    ImGui::TextColored(MUTED, T("Connected controllers: %d"), (int)g_pads.size());
     for (auto* p : g_pads) { ImGui::SameLine(); ImGui::TextColored(OKC, "%s", SDL_GetGamepadName(p)); }
     ImGui::Spacing();
     if (ImGui::BeginTable("ctl", 3, ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerH)) {
-        ImGui::TableSetupColumn("Botão do PS1", ImGuiTableColumnFlags_WidthFixed, 170);
-        ImGui::TableSetupColumn("Teclado", ImGuiTableColumnFlags_WidthFixed, 230);
-        ImGui::TableSetupColumn("Controle");
+        ImGui::TableSetupColumn(T("PS1 button"), ImGuiTableColumnFlags_WidthFixed, 170);
+        ImGui::TableSetupColumn(T("Keyboard"), ImGuiTableColumnFlags_WidthFixed, 230);
+        ImGui::TableSetupColumn(T("Controller"));
         ImGui::TableHeadersRow();
         for (auto& in : k_inputs) {
             ImGui::TableNextRow();
             ImGui::PushID(in[0]);
             ImGui::TableNextColumn();
             ImGui::AlignTextToFramePadding();
-            ImGui::TextUnformatted(in[1]);
+            ImGui::TextUnformatted(T(in[1]));
             ImGui::TableNextColumn();
             bool waiting = g_cap == CAP_KEY && g_cap_key == in[0];
-            std::string k = waiting ? "aperte uma tecla..." : g_keys.get("player1", in[0]);
+            std::string k = waiting ? T("press a key...") : g_keys.get("player1", in[0]);
             if (k.empty()) k = "-";
             if (ImGui::Button((k + "##k").c_str(), ImVec2(210, 0))) { g_cap = CAP_KEY; g_cap_key = in[0]; }
             if (ImGui::IsItemClicked(ImGuiMouseButton_Right)) g_keys.set("player1", in[0], "None");
             ImGui::TableNextColumn();
             waiting = g_cap == CAP_PAD && g_cap_key == in[0];
-            std::string p = waiting ? "aperte no controle..." : g_pad.get("mapping", in[0]);
+            std::string p = waiting ? T("press on the controller...") : g_pad.get("mapping", in[0]);
             if (p.empty()) p = "-";
             if (ImGui::Button((p + "##p").c_str(), ImVec2(210, 0))) { g_cap = CAP_PAD; g_cap_key = in[0]; }
             ImGui::PopID();
         }
         ImGui::EndTable();
     }
-    ImGui::TextColored(MUTED, "Botão direito sobre uma tecla deixa a entrada sem tecla.");
-    section("Controle");
+    ImGui::TextColored(MUTED, "%s", T("Right-click a key to leave the input unbound."));
+    section("Controller");
     int dz = atoi(g_pad.get("controller", "deadzone").c_str());
     int pct = (int)(dz * 100.0 / 32767 + 0.5);
-    label("Zona morta do analógico");
+    label("Analog stick dead zone");
     if (ImGui::SliderInt("##dz", &pct, 0, 50, "%d%%")) g_pad.set("controller", "deadzone", std::to_string(pct * 32767 / 100));
-    if (ImGui::Button("Restaurar teclado padrão")) restore_file("keybinds.ini", g_keys);
+    if (ImGui::Button(T("Restore default keyboard"))) restore_file("keybinds.ini", g_keys);
     ImGui::SameLine();
-    if (ImGui::Button("Restaurar controle padrão")) restore_file("input.ini", g_pad);
+    if (ImGui::Button(T("Restore default controller"))) restore_file("input.ini", g_pad);
 }
 
 static bool valid_code(const std::string& codes) {
@@ -812,13 +891,11 @@ static bool input_str(const char* id, std::string& s, bool multiline, ImVec2 siz
 }
 
 static void page_cheats() {
-    heading("Cheats", "Códigos GameShark / Action Replay do PS1 (versão americana, SLUS-01051).");
+    heading("Cheats", "PS1 GameShark / Action Replay codes (US version, SLUS-01051).");
     ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(0.30f, 0.18f, 0.04f, 0.55f));
     ImGui::BeginChild("aviso", ImVec2(0, 0), ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeY);
-    ImGui::PushTextWrapPos(0);
-    ImGui::TextUnformatted("Os códigos ficam guardados em cheats.txt, mas esta versão do jogo ainda não os aplica. "
-                           "Aplicar exige um mod de memória para o Koudelka, que é o próximo passo do projeto.");
-    ImGui::PopTextWrapPos();
+    para(T("Codes are stored in cheats.txt, but this version of the game does not apply them yet. "
+                             "Applying them needs a memory mod for Koudelka, which is the project's next step."));
     ImGui::EndChild();
     ImGui::PopStyleColor();
     ImGui::Spacing();
@@ -832,27 +909,27 @@ static void page_cheats() {
         ImGui::SetNextItemWidth(360);
         input_str("##name", c.name, false);
         ImGui::SameLine();
-        if (!valid_code(c.codes)) ImGui::TextColored(BADC, "formato inválido");
+        if (!valid_code(c.codes)) ImGui::TextColored(BADC, "%s", T("invalid format"));
         else ImGui::TextColored(MUTED, "ok");
         ImGui::SameLine(ImGui::GetContentRegionAvail().x - 60);
-        if (ImGui::Button("Remover")) remove = i;
+        if (ImGui::Button(T("Remove"))) remove = i;
         input_str("##codes", c.codes, true, ImVec2(-1, 70));
         ImGui::EndChild();
         ImGui::PopID();
     }
     if (remove >= 0) g_cheats.erase(g_cheats.begin() + remove);
-    if (ImGui::Button("+ Novo código")) g_cheats.push_back({"Novo código", "", false});
+    if (ImGui::Button(T("+ New code"))) g_cheats.push_back({T("New code"), "", false});
     ImGui::SameLine();
-    if (ImGui::Button("Abrir cheats.txt")) { save_cheats(); ShellExecuteW(nullptr, L"open", P("cheats.txt").wstring().c_str(), nullptr, nullptr, SW_SHOWNORMAL); }
+    if (ImGui::Button(T("Open cheats.txt"))) { save_cheats(); ShellExecuteW(nullptr, L"open", P("cheats.txt").wstring().c_str(), nullptr, nullptr, SW_SHOWNORMAL); }
 }
 
 static void page_mods() {
-    heading("Mods", "Pacotes de mods do psxrecomp. Para instalar um, coloque a pasta dele em mods/installed.");
-    if (ImGui::Button("Abrir pasta de mods")) open_folder(P("mods/installed"));
+    heading("Mods", "psxrecomp mod packages. To install one, put its folder in mods/installed.");
+    if (ImGui::Button(T("Open mods folder"))) open_folder(P("mods/installed"));
     ImGui::SameLine();
-    if (ImGui::Button("Procurar de novo")) g_packages = scan_mods(P("mods"));
+    if (ImGui::Button(T("Scan again"))) g_packages = scan_mods(P("mods"));
     ImGui::Spacing();
-    if (g_packages.empty()) ImGui::TextColored(MUTED, "Nenhum mod encontrado.");
+    if (g_packages.empty()) ImGui::TextColored(MUTED, "%s", T("No mods found."));
     for (size_t i = 0; i < g_packages.size(); ++i) {
         auto& p = g_packages[i];
         ImGui::PushID((int)i);
@@ -861,12 +938,10 @@ static void page_mods() {
         ImGui::TextColored(GOLD, "%s", p.name.c_str());
         ImGui::PopFont();
         ImGui::SameLine();
-        ImGui::TextColored(MUTED, "v%s  %s  %s", p.version.c_str(), p.author.empty() ? "" : ("por " + p.author).c_str(),
-                           p.installed ? "(instalado)" : "(incluso)");
+        ImGui::TextColored(MUTED, "v%s  %s  %s", p.version.c_str(), p.author.empty() ? "" : TF("by %s", p.author.c_str()).c_str(),
+                           p.installed ? T("(installed)") : T("(bundled)"));
         if (!p.description.empty()) {
-            ImGui::PushTextWrapPos(0);
-            ImGui::TextUnformatted(p.description.c_str());
-            ImGui::PopTextWrapPos();
+            para(p.description.c_str());
         }
         for (auto& f : p.features) {
             bool found = false;
@@ -891,11 +966,11 @@ static void page_mods() {
 static void about_row(const char* name, const fs::path& p) {
     ImGui::PushID(name);
     ImGui::AlignTextToFramePadding();
-    ImGui::TextColored(MUTED, "%s", name);
+    ImGui::TextColored(MUTED, "%s", T(name));
     ImGui::SameLine(170);
     ImGui::TextUnformatted(p.u8string().c_str());
     ImGui::SameLine();
-    if (ImGui::SmallButton("Abrir")) {
+    if (ImGui::SmallButton(T("Open"))) {
         if (fs::is_directory(p) || !p.has_extension()) open_folder(p);
         else ShellExecuteW(nullptr, L"open", p.wstring().c_str(), nullptr, nullptr, SW_SHOWNORMAL);
     }
@@ -903,38 +978,34 @@ static void about_row(const char* name, const fs::path& p) {
 }
 
 static void page_about() {
-    heading("Sobre", "Este port e onde ficam seus arquivos e configurações.");
+    heading("About", "This port, and where your files and settings live.");
     ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(0.22f, 0.12f, 0.03f, 0.70f));
     ImGui::PushStyleColor(ImGuiCol_Border, GOLD_DIM);
     ImGui::BeginChild("apoio", ImVec2(0, 0), ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeY);
-    ImGui::PushTextWrapPos(0);
-    ImGui::TextUnformatted("Koudelka PC é um projeto livre e de código aberto, feito para a comunidade. Eu o desenvolvo "
-                           "e mantenho no meu tempo livre. Se você gosta do projeto e quer apoiar o desenvolvimento, "
-                           "deixe uma estrela no GitHub, relate os bugs que encontrar ou contribua com código.");
-    ImGui::PopTextWrapPos();
+    para(T("Koudelka PC is a free, open-source project made for the community. I develop and maintain it "
+                             "in my free time. If you enjoy the project and want to support its development, star it on "
+                             "GitHub, report the bugs you find or contribute code."));
     ImGui::TextColored(GOLD, "Adso");
     ImGui::Spacing();
-    if (big_button("Projeto no GitHub", ImVec2(230, 40), false))
+    if (big_button("GitHub project", ImVec2(230, 40), false))
         ShellExecuteW(nullptr, L"open", L"https://github.com/Cho1409/Koudelka", nullptr, nullptr, SW_SHOWNORMAL);
     ImGui::SameLine();
-    if (big_button("Relatar um bug", ImVec2(190, 40), false))
+    if (big_button("Report a bug", ImVec2(190, 40), false))
         ShellExecuteW(nullptr, L"open", L"https://github.com/Cho1409/Koudelka/issues", nullptr, nullptr, SW_SHOWNORMAL);
     ImGui::EndChild();
     ImGui::PopStyleColor(2);
 
-    section("O projeto");
-    ImGui::PushTextWrapPos(0);
-    ImGui::TextUnformatted("Recompilação estática de Koudelka (PlayStation, 1999) para PC. O código do jogo é "
-                           "traduzido para C e compilado no seu próprio PC, a partir do seu disco: este launcher não "
-                           "traz nenhum dado do jogo. Projeto de fã, sem fins lucrativos e sem ligação com a SNK, a "
-                           "Sacnoth ou a Sony. Koudelka é marca dos seus respectivos donos.");
-    ImGui::PopTextWrapPos();
+    section("The project");
+    para(T("Static recompilation of Koudelka (PlayStation, 1999) for PC. The game's code is translated to C "
+                             "and compiled on your own PC from your disc: this launcher includes no game data. Fan project, "
+                             "non-profit and not affiliated with SNK, Sacnoth or Sony. Koudelka is a trademark of its "
+                             "respective owners."));
 
-    section("Versões");
-    ImGui::TextColored(MUTED, "Launcher");
+    section("Versions");
+    ImGui::TextColored(MUTED, "%s", T("Launcher"));
     ImGui::SameLine(170);
     ImGui::TextUnformatted(KL_VERSION);
-    ImGui::TextColored(MUTED, "Jogo");
+    ImGui::TextColored(MUTED, "%s", T("Game"));
     ImGui::SameLine(170);
     if (fs::exists(game_exe())) {
         std::error_code ec;
@@ -943,25 +1014,23 @@ static void page_about() {
             t - fs::file_time_type::clock::now() + std::chrono::system_clock::now());
         time_t tt = std::chrono::system_clock::to_time_t(sys);
         char b[64];
-        strftime(b, sizeof b, "compilado em %d/%m/%Y %H:%M", localtime(&tt));
-        ImGui::Text("%s, %s", game_exe().filename().u8string().c_str(), b);
+        strftime(b, sizeof b, "%Y-%m-%d %H:%M", localtime(&tt));
+        ImGui::Text("%s, %s", game_exe().filename().u8string().c_str(), TF("built on %s", b).c_str());
     } else {
-        ImGui::TextColored(BADC, "ainda não instalado");
+        ImGui::TextColored(BADC, "%s", T("not installed yet"));
     }
 
-    section("Pastas e arquivos");
-    about_row("Pasta do jogo", g_dir);
+    section("Folders and files");
+    about_row("Game folder", g_dir);
     about_row("Saves", P("saves"));
-    about_row("Discos", P("disc"));
+    about_row("Discs", P("disc"));
     about_row("Mods", P("mods"));
-    about_row("Configurações", P("settings.toml"));
+    about_row("Settings", P("settings.toml"));
 
-    section("Créditos");
-    ImGui::PushTextWrapPos(0);
-    ImGui::TextUnformatted("Feito com psxrecomp e recomp-ui (RetroPortingToolkit), Dear ImGui, SDL3, libchdr e "
-                           "OpenBIOS. Inspirado em Dino Crisis Modern Edition, Parasite Eve PC e Dragon's Crown Pro PC. "
-                           "Fundos originais feitos para o launcher. Licenças de terceiros na pasta setup/source.");
-    ImGui::PopTextWrapPos();
+    section("Credits");
+    para(T("Built with psxrecomp and recomp-ui (RetroPortingToolkit), Dear ImGui, SDL3, libchdr and OpenBIOS. "
+                             "Inspired by Dino Crisis Modern Edition, Parasite Eve PC and Dragon's Crown Pro PC. Original "
+                             "launcher backgrounds. Third-party licenses are in the setup/source folder."));
 }
 
 // ---------------------------------------------------------------- instalação
@@ -971,7 +1040,7 @@ static bool g_inst_show_form = true;
 
 static std::string pick_disc(const char* title) {
     const char* pats[] = {"*.cue", "*.chd", "*.bin"};
-    const char* r = tinyfd_openFileDialog(title, "", 3, pats, "Imagem de disco (.cue, .chd, .bin)", 0);
+    const char* r = tinyfd_openFileDialog(title, "", 3, pats, T("Disc image (.cue, .chd, .bin)"), 0);
     return r ? std::string(r) : std::string();
 }
 
@@ -982,29 +1051,29 @@ static std::string mmss(double s) {
 }
 
 static void page_install() {
-    heading("Instalação", "O Koudelka PC não traz o jogo. Ele é recompilado aqui, no seu PC, a partir do seu disco.");
+    heading("Install", "Koudelka PC does not include the game. It is recompiled here, on your PC, from your disc.");
     InstallStatus st = install_status();
     if (st.finished && st.ok) {
         g_need_install = false;
         load_all();
         g_page = PG_HOME;
-        status("Instalação concluída. Bom jogo!");
+        status(T("Installation complete. Enjoy!"));
         return;
     }
     if (!install_available(g_dir)) {
-        ImGui::TextColored(BADC, "Esta pasta não tem os arquivos de instalação (pasta setup).");
+        ImGui::TextColored(BADC, "%s", T("This folder is missing the installation files (setup folder)."));
         return;
     }
     if (st.running) {
-        static const char* steps[] = {"Preparar os discos", "Recompilar o jogo", "Montar a pasta do jogo"};
+        static const char* steps[] = {"Prepare the discs", "Recompile the game", "Assemble the game folder"};
         for (int i = 0; i < 3; ++i) {
             ImVec4 c = i < st.step ? OKC : i == st.step ? GOLD : MUTED;
-            ImGui::TextColored(c, "%s  %s", i < st.step ? "[feito]" : i == st.step ? "[agora]" : "[     ]", steps[i]);
+            ImGui::TextColored(c, "%s  %s", i < st.step ? T("[done]") : i == st.step ? T("[now]") : "[     ]", T(steps[i]));
         }
         ImGui::Spacing();
         ImGui::ProgressBar(st.progress, ImVec2(-1, 0));
         ImGui::TextUnformatted(st.detail.c_str());
-        ImGui::TextColored(MUTED, "Tempo: %s. A recompilação leva de 5 a 15 minutos; pode deixar rodando.",
+        ImGui::TextColored(MUTED, T("Time: %s. Recompiling takes 5 to 15 minutes; you can leave it running."),
                            mmss(GetTickCount64() / 1000.0 - st.started).c_str());
         ImGui::PushFont(F_small);
         ImGui::BeginChild("log", ImVec2(0, 210), ImGuiChildFlags_Borders);
@@ -1013,42 +1082,38 @@ static void page_install() {
         ImGui::SetScrollHereY(1.0f);
         ImGui::EndChild();
         ImGui::PopFont();
-        if (ImGui::Button("Cancelar")) install_cancel();
+        if (ImGui::Button(T("Cancel"))) install_cancel();
         return;
     }
     if (st.finished && !st.ok) {
         ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(0.35f, 0.05f, 0.04f, 0.6f));
         ImGui::BeginChild("erro", ImVec2(0, 0), ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeY);
-        ImGui::PushTextWrapPos(0);
-        ImGui::TextUnformatted(st.error.c_str());
-        ImGui::PopTextWrapPos();
-        if (ImGui::Button("Abrir o log"))
+        para(st.error.c_str());
+        if (ImGui::Button(T("Open the log")))
             ShellExecuteW(nullptr, L"open", P("setup/install.log").wstring().c_str(), nullptr, nullptr, SW_SHOWNORMAL);
         ImGui::EndChild();
         ImGui::PopStyleColor();
         ImGui::Spacing();
     }
-    ImGui::PushTextWrapPos(0);
-    ImGui::TextUnformatted("Escolha a imagem do disco 1 do seu Koudelka (versão americana, SLUS-01051) em .cue, .chd "
-                           "ou .bin. Os discos 2 a 4 são achados sozinhos se estiverem na mesma pasta; se não, "
-                           "escolha cada um aqui. O launcher copia os discos para a pasta disc, traduz o código do "
-                           "jogo para C e compila tudo com o compilador que veio junto. Nada é baixado da internet.");
-    ImGui::PopTextWrapPos();
+    para(T("Choose the image of disc 1 of your Koudelka (US version, SLUS-01051) as .cue, .chd or .bin. "
+                             "Discs 2 to 4 are found automatically if they are in the same folder; otherwise, choose each "
+                             "one here. The launcher copies the discs to the disc folder, translates the game's code to C "
+                             "and compiles everything with the bundled compiler. Nothing is downloaded from the internet."));
     ImGui::Spacing();
     for (int i = 0; i < 4; ++i) {
         ImGui::PushID(i);
-        char lbl[32];
-        snprintf(lbl, sizeof lbl, i ? "Disco %d" : "Disco %d (obrigatório)", i + 1);
+        char lbl[128];
+        snprintf(lbl, sizeof lbl, i ? T("Disc %d") : T("Disc %d (required)"), i + 1);
         ImGui::AlignTextToFramePadding();
         ImGui::TextUnformatted(lbl);
         ImGui::SameLine(200);
-        std::string shown = g_inst_discs[i].empty() ? "(nenhum)" : fs::u8path(g_inst_discs[i]).filename().u8string();
+        std::string shown = g_inst_discs[i].empty() ? std::string(T("(none)")) : fs::u8path(g_inst_discs[i]).filename().u8string();
         ImGui::SetNextItemWidth(380);
         ImGui::BeginDisabled();
         ImGui::InputText("##p", shown.data(), shown.size() + 1, ImGuiInputTextFlags_ReadOnly);
         ImGui::EndDisabled();
         ImGui::SameLine();
-        if (ImGui::Button("Procurar...")) {
+        if (ImGui::Button(T("Browse..."))) {
             std::string r = pick_disc(lbl);
             if (!r.empty()) {
                 if (i == 0) {
@@ -1060,19 +1125,19 @@ static void page_install() {
         }
         if (i && !g_inst_discs[i].empty()) {
             ImGui::SameLine();
-            if (ImGui::Button("Tirar")) g_inst_discs[i].clear();
+            if (ImGui::Button(T("Clear"))) g_inst_discs[i].clear();
         }
         ImGui::PopID();
     }
     ImGui::Spacing();
-    ImGui::Checkbox("Apagar os arquivos temporários da compilação no fim (libera espaço)", &g_inst_cleanup);
+    ImGui::Checkbox(T("Delete temporary build files at the end (frees space)"), &g_inst_cleanup);
     ImGui::Spacing();
     ImGui::BeginDisabled(g_inst_discs[0].empty());
-    if (big_button("Instalar", ImVec2(240, 56), true)) install_start(g_dir, g_inst_discs, g_inst_cleanup);
+    if (big_button("Install", ImVec2(240, 56), true)) install_start(g_dir, g_inst_discs, g_inst_cleanup);
     ImGui::EndDisabled();
     ImGui::SameLine();
     ImGui::AlignTextToFramePadding();
-    ImGui::TextColored(MUTED, "Precisa de uns 4 GB livres durante a instalação.");
+    ImGui::TextColored(MUTED, "%s", T("Needs about 4 GB free during installation."));
 }
 
 // ---------------------------------------------------------------- moldura
@@ -1130,12 +1195,28 @@ static void draw_frame(ImVec2 size) {
         ImVec2 p = ImGui::GetCursorScreenPos();
         ImGui::PushStyleColor(ImGuiCol_Text, sel ? GOLD : PARCH);
         ImGui::PushStyleColor(ImGuiCol_Header, ImVec4(0.35f, 0.06f, 0.05f, 0.75f));
-        if (ImGui::Selectable(k_pages[i], sel, 0, ImVec2(side - 36, 34))) { g_page = i; g_cap = CAP_NONE; }
+        if (ImGui::Selectable((std::string(T(k_pages[i])) + "###pg" + std::to_string(i)).c_str(), sel, 0, ImVec2(side - 36, 34))) { g_page = i; g_cap = CAP_NONE; }
         ImGui::PopStyleColor(2);
         if (sel) dl->AddRectFilled(ImVec2(p.x - 18, p.y), ImVec2(p.x - 14, p.y + 34), U(GOLD));
         ImGui::EndDisabled();
     }
     ImGui::PopFont();
+    // Idioma, no pé da barra lateral.
+    ImGui::SetCursorPosY(size.y - 58);
+    ImGui::PushFont(F_small);
+    ImGui::TextColored(MUTED, "%s", T("Language"));
+    ImGui::PopFont();
+    ImGui::SetNextItemWidth(side - 36);
+    if (ImGui::BeginCombo("##lang", lang_name(lang_get()))) {
+        for (int l = 0; l < LANG_COUNT; ++l)
+            if (ImGui::Selectable(lang_name(l), lang_get() == l) && lang_get() != l) {
+                lang_set(l);
+                g_lini.set("launcher", "language", lang_code(l));
+                g_lini.save(P("launcher.ini"));
+                g_fonts_dirty = true;
+            }
+        ImGui::EndCombo();
+    }
     ImGui::End();
     ImGui::PopStyleColor();
 
@@ -1182,19 +1263,19 @@ static void draw_frame(ImVec2 size) {
     ImGui::PushFont(F_body);
     ImGui::SetCursorPosY(24);
     if (ImGui::GetTime() < g_status_until) ImGui::TextColored(GOLD, "%s", g_status.c_str());
-    else ImGui::TextColored(MUTED, "Koudelka PC %s", g_need_install ? "· instalação" : "");
+    else ImGui::TextColored(MUTED, "Koudelka PC %s%s", g_need_install ? "· " : "", g_need_install ? T("installing") : "");
     const float right = size.x - side, gap = 28, w_quit = 110, w_save = 130, w_play = 200;
     float x = right - 24 - w_play - gap - w_save - gap - w_quit;
     ImGui::SameLine(x);
     ImGui::SetCursorPosY(17);
-    if (big_button("Sair", ImVec2(w_quit, 40), false)) { SDL_Event q{}; q.type = SDL_EVENT_QUIT; SDL_PushEvent(&q); }
+    if (big_button("Quit", ImVec2(w_quit, 40), false)) { SDL_Event q{}; q.type = SDL_EVENT_QUIT; SDL_PushEvent(&q); }
     ImGui::SameLine(x + w_quit + gap);
     ImGui::SetCursorPosY(17);
     ImGui::BeginDisabled(g_need_install);
-    if (big_button("Salvar", ImVec2(w_save, 40), false)) status(save_all() ? "Configurações salvas." : "Falha ao salvar.");
+    if (big_button("Save", ImVec2(w_save, 40), false)) status(save_all() ? T("Settings saved.") : T("Save failed."));
     ImGui::SameLine(x + w_quit + gap + w_save + gap);
     ImGui::SetCursorPosY(11);
-    if (big_button("Jogar", ImVec2(w_play, 52), true)) launch(g_win);
+    if (big_button("Play", ImVec2(w_play, 52), true)) launch(g_win);
     ImGui::EndDisabled();
     ImGui::PopFont();
     ImGui::End();
@@ -1260,7 +1341,6 @@ int main(int argc, char** argv) {
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 0);
     SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
-    const float scale = 1.0f;
     g_win = SDL_CreateWindow("Koudelka PC", 1280, 780, SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIDDEN);
     if (!g_win) return 1;
     SDL_SetWindowMinimumSize(g_win, 1024, 640);
@@ -1273,16 +1353,13 @@ int main(int argc, char** argv) {
     ImGuiIO& io = ImGui::GetIO();
     io.IniFilename = nullptr;
     io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard | ImGuiConfigFlags_NavEnableGamepad;
-    const char* serif[] = {"C:/Windows/Fonts/georgia.ttf", "assets/fonts/LatoLatin-Regular.ttf"};
-    const char* serif_b[] = {"C:/Windows/Fonts/georgiab.ttf", "assets/fonts/LatoLatin-Bold.ttf"};
-    const char* goth[] = {"C:/Windows/Fonts/OLDENGL.TTF", "C:/Windows/Fonts/georgiab.ttf", "assets/fonts/LatoLatin-Bold.ttf"};
-    F_body = add_font(io, {serif[0], serif[1]}, 18 * scale);
-    F_bold = add_font(io, {serif_b[0], serif_b[1]}, 19 * scale);
-    F_small = add_font(io, {serif[0], serif[1]}, 15 * scale);
-    F_side = add_font(io, {serif[0], serif[1]}, 21 * scale);
-    F_title = add_font(io, {goth[0], goth[1], goth[2]}, 40 * scale);
-    F_huge = add_font(io, {goth[0], goth[1], goth[2]}, 104 * scale);
-    io.FontDefault = F_body;
+    {   // idioma: launcher.ini [launcher] language (padrão: inglês); --lang <código> sobrepõe
+        TextDoc l;
+        l.load(P("launcher.ini"));
+        lang_set(lang_from_code(unquote(l.get("launcher", "language"))));
+        for (int i = 1; i + 1 < argc; ++i) if (!strcmp(argv[i], "--lang")) lang_set(lang_from_code(argv[i + 1]));
+    }
+    build_fonts(io);
     apply_style();
 
     ImGui_ImplSDL3_InitForOpenGL(g_win, gl);
@@ -1349,6 +1426,12 @@ int main(int argc, char** argv) {
             }
         }
         if (SDL_GetWindowFlags(g_win) & SDL_WINDOW_MINIMIZED) { SDL_Delay(50); continue; }
+        if (g_fonts_dirty) {  // troca de idioma: refaz o atlas de fontes fora do quadro
+            g_fonts_dirty = false;
+            build_fonts(io);
+            ImGui_ImplOpenGL3_DestroyFontsTexture();
+            ImGui_ImplOpenGL3_CreateFontsTexture();
+        }
 
         ImGui_ImplOpenGL3_NewFrame();
         ImGui_ImplSDL3_NewFrame();
