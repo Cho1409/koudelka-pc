@@ -32,7 +32,10 @@
 #include <vector>
 #include <algorithm>
 #include <functional>
+#include <array>
 #include "store.hpp"
+#include "install.hpp"
+#include "tinyfiledialogs.h"
 
 #ifndef KL_VERSION
 #define KL_VERSION "dev"
@@ -457,10 +460,11 @@ static void handle_capture(const SDL_Event& e) {
 }
 
 // ---------------------------------------------------------------- páginas
-enum Page { PG_HOME, PG_DISCS, PG_SAVES, PG_VIDEO, PG_SOUND, PG_CONTROLS, PG_CHEATS, PG_MODS, PG_COUNT };
-static const char* k_pages[PG_COUNT] = {"Início", "Discos", "Saves", "Gráficos", "Som", "Controles", "Cheats", "Mods"};
-static const char* k_bg[PG_COUNT] = {"home", "discs", "saves", "video", "sound", "controls", "cheats", "mods"};
+enum Page { PG_HOME, PG_DISCS, PG_SAVES, PG_VIDEO, PG_SOUND, PG_CONTROLS, PG_CHEATS, PG_MODS, PG_INSTALL, PG_COUNT };
+static const char* k_pages[PG_COUNT] = {"Início", "Discos", "Saves", "Gráficos", "Som", "Controles", "Cheats", "Mods", "Instalação"};
+static const char* k_bg[PG_COUNT] = {"home", "discs", "saves", "video", "sound", "controls", "cheats", "mods", "install"};
 static int g_page = PG_HOME;
+static bool g_need_install = false;  // sem KoudelkaPC.exe: só a página de instalação
 static SDL_Window* g_win;
 
 static bool combo_choice(const char* id, Opt& c) {
@@ -881,6 +885,118 @@ static void page_mods() {
     }
 }
 
+
+// ---------------------------------------------------------------- instalação
+static std::array<std::string, 4> g_inst_discs;
+static bool g_inst_cleanup = true;
+static bool g_inst_show_form = true;
+
+static std::string pick_disc(const char* title) {
+    const char* pats[] = {"*.cue", "*.chd", "*.bin"};
+    const char* r = tinyfd_openFileDialog(title, "", 3, pats, "Imagem de disco (.cue, .chd, .bin)", 0);
+    return r ? std::string(r) : std::string();
+}
+
+static std::string mmss(double s) {
+    char b[16];
+    snprintf(b, sizeof b, "%d:%02d", (int)s / 60, (int)s % 60);
+    return b;
+}
+
+static void page_install() {
+    heading("Instalação", "O Koudelka PC não traz o jogo. Ele é recompilado aqui, no seu PC, a partir do seu disco.");
+    InstallStatus st = install_status();
+    if (st.finished && st.ok) {
+        g_need_install = false;
+        load_all();
+        g_page = PG_HOME;
+        status("Instalação concluída. Bom jogo!");
+        return;
+    }
+    if (!install_available(g_dir)) {
+        ImGui::TextColored(BADC, "Esta pasta não tem os arquivos de instalação (pasta setup).");
+        return;
+    }
+    if (st.running) {
+        static const char* steps[] = {"Preparar os discos", "Recompilar o jogo", "Montar a pasta do jogo"};
+        for (int i = 0; i < 3; ++i) {
+            ImVec4 c = i < st.step ? OKC : i == st.step ? GOLD : MUTED;
+            ImGui::TextColored(c, "%s  %s", i < st.step ? "[feito]" : i == st.step ? "[agora]" : "[     ]", steps[i]);
+        }
+        ImGui::Spacing();
+        ImGui::ProgressBar(st.progress, ImVec2(-1, 0));
+        ImGui::TextUnformatted(st.detail.c_str());
+        ImGui::TextColored(MUTED, "Tempo: %s. A recompilação leva de 5 a 15 minutos; pode deixar rodando.",
+                           mmss(GetTickCount64() / 1000.0 - st.started).c_str());
+        ImGui::PushFont(F_small);
+        ImGui::BeginChild("log", ImVec2(0, 210), ImGuiChildFlags_Borders);
+        size_t from = st.tail.size() > 40 ? st.tail.size() - 40 : 0;
+        for (size_t i = from; i < st.tail.size(); ++i) ImGui::TextColored(MUTED, "%s", st.tail[i].c_str());
+        ImGui::SetScrollHereY(1.0f);
+        ImGui::EndChild();
+        ImGui::PopFont();
+        if (ImGui::Button("Cancelar")) install_cancel();
+        return;
+    }
+    if (st.finished && !st.ok) {
+        ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(0.35f, 0.05f, 0.04f, 0.6f));
+        ImGui::BeginChild("erro", ImVec2(0, 0), ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeY);
+        ImGui::PushTextWrapPos(0);
+        ImGui::TextUnformatted(st.error.c_str());
+        ImGui::PopTextWrapPos();
+        if (ImGui::Button("Abrir o log"))
+            ShellExecuteW(nullptr, L"open", P("setup/install.log").wstring().c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+        ImGui::EndChild();
+        ImGui::PopStyleColor();
+        ImGui::Spacing();
+    }
+    ImGui::PushTextWrapPos(0);
+    ImGui::TextUnformatted("Escolha a imagem do disco 1 do seu Koudelka (versão americana, SLUS-01051) em .cue, .chd "
+                           "ou .bin. Os discos 2 a 4 são achados sozinhos se estiverem na mesma pasta; se não, "
+                           "escolha cada um aqui. O launcher copia os discos para a pasta disc, traduz o código do "
+                           "jogo para C e compila tudo com o compilador que veio junto. Nada é baixado da internet.");
+    ImGui::PopTextWrapPos();
+    ImGui::Spacing();
+    for (int i = 0; i < 4; ++i) {
+        ImGui::PushID(i);
+        char lbl[32];
+        snprintf(lbl, sizeof lbl, i ? "Disco %d" : "Disco %d (obrigatório)", i + 1);
+        ImGui::AlignTextToFramePadding();
+        ImGui::TextUnformatted(lbl);
+        ImGui::SameLine(200);
+        std::string shown = g_inst_discs[i].empty() ? "(nenhum)" : fs::u8path(g_inst_discs[i]).filename().u8string();
+        ImGui::SetNextItemWidth(380);
+        ImGui::BeginDisabled();
+        ImGui::InputText("##p", shown.data(), shown.size() + 1, ImGuiInputTextFlags_ReadOnly);
+        ImGui::EndDisabled();
+        ImGui::SameLine();
+        if (ImGui::Button("Procurar...")) {
+            std::string r = pick_disc(lbl);
+            if (!r.empty()) {
+                if (i == 0) {
+                    auto g = install_guess_discs(r);
+                    for (int k = 1; k < 4; ++k) if (g_inst_discs[k].empty()) g_inst_discs[k] = g[k];
+                }
+                g_inst_discs[i] = r;
+            }
+        }
+        if (i && !g_inst_discs[i].empty()) {
+            ImGui::SameLine();
+            if (ImGui::Button("Tirar")) g_inst_discs[i].clear();
+        }
+        ImGui::PopID();
+    }
+    ImGui::Spacing();
+    ImGui::Checkbox("Apagar os arquivos temporários da compilação no fim (libera espaço)", &g_inst_cleanup);
+    ImGui::Spacing();
+    ImGui::BeginDisabled(g_inst_discs[0].empty());
+    if (big_button("Instalar", ImVec2(240, 56), true)) install_start(g_dir, g_inst_discs, g_inst_cleanup);
+    ImGui::EndDisabled();
+    ImGui::SameLine();
+    ImGui::AlignTextToFramePadding();
+    ImGui::TextColored(MUTED, "Precisa de uns 4 GB livres durante a instalação.");
+}
+
 // ---------------------------------------------------------------- moldura
 static Tex g_tex_bg[PG_COUNT], g_tex_emblem;
 
@@ -930,13 +1046,16 @@ static void draw_frame(ImVec2 size) {
     ImGui::Dummy(ImVec2(0, 4));
     ImGui::PushFont(F_side);
     for (int i = 0; i < PG_COUNT; ++i) {
+        if (i == PG_INSTALL && !g_need_install) continue;
         bool sel = g_page == i;
+        ImGui::BeginDisabled(g_need_install && i != PG_INSTALL);
         ImVec2 p = ImGui::GetCursorScreenPos();
         ImGui::PushStyleColor(ImGuiCol_Text, sel ? GOLD : PARCH);
         ImGui::PushStyleColor(ImGuiCol_Header, ImVec4(0.35f, 0.06f, 0.05f, 0.75f));
         if (ImGui::Selectable(k_pages[i], sel, 0, ImVec2(side - 36, 34))) { g_page = i; g_cap = CAP_NONE; }
         ImGui::PopStyleColor(2);
         if (sel) dl->AddRectFilled(ImVec2(p.x - 18, p.y), ImVec2(p.x - 14, p.y + 34), U(GOLD));
+        ImGui::EndDisabled();
     }
     ImGui::PopFont();
     ImGui::End();
@@ -968,6 +1087,7 @@ static void draw_frame(ImVec2 size) {
         case PG_CONTROLS: page_controls(); break;
         case PG_CHEATS: page_cheats(); break;
         case PG_MODS: page_mods(); break;
+        case PG_INSTALL: page_install(); break;
     }
     ImGui::EndChild();
     ImGui::PopItemWidth();
@@ -983,17 +1103,20 @@ static void draw_frame(ImVec2 size) {
     ImGui::PushFont(F_body);
     ImGui::SetCursorPosY(24);
     if (ImGui::GetTime() < g_status_until) ImGui::TextColored(GOLD, "%s", g_status.c_str());
-    else ImGui::TextColored(MUTED, "%s", g_dir.string().c_str());
-    float right = size.x - side;
-    ImGui::SameLine(right - 18 - 190 - 10 - 120 - 10 - 100);
+    else ImGui::TextColored(MUTED, "Koudelka PC %s", g_need_install ? "· instalação" : "");
+    const float right = size.x - side, gap = 28, w_quit = 110, w_save = 130, w_play = 200;
+    float x = right - 24 - w_play - gap - w_save - gap - w_quit;
+    ImGui::SameLine(x);
     ImGui::SetCursorPosY(17);
-    if (big_button("Sair", ImVec2(100, 40), false)) { SDL_Event q{}; q.type = SDL_EVENT_QUIT; SDL_PushEvent(&q); }
-    ImGui::SameLine();
+    if (big_button("Sair", ImVec2(w_quit, 40), false)) { SDL_Event q{}; q.type = SDL_EVENT_QUIT; SDL_PushEvent(&q); }
+    ImGui::SameLine(x + w_quit + gap);
     ImGui::SetCursorPosY(17);
-    if (big_button("Salvar", ImVec2(120, 40), false)) status(save_all() ? "Configurações salvas." : "Falha ao salvar.");
-    ImGui::SameLine();
+    ImGui::BeginDisabled(g_need_install);
+    if (big_button("Salvar", ImVec2(w_save, 40), false)) status(save_all() ? "Configurações salvas." : "Falha ao salvar.");
+    ImGui::SameLine(x + w_quit + gap + w_save + gap);
     ImGui::SetCursorPosY(11);
-    if (big_button("Jogar", ImVec2(190, 52), true)) launch(g_win);
+    if (big_button("Jogar", ImVec2(w_play, 52), true)) launch(g_win);
+    ImGui::EndDisabled();
     ImGui::PopFont();
     ImGui::End();
     ImGui::PopStyleColor();
@@ -1018,6 +1141,8 @@ static void render_shots(const char* dir, ImGuiIO& io) {
     fbtex(0x8D40, 0x8CE0 /*COLOR_ATTACHMENT0*/, GL_TEXTURE_2D, tex, 0);
     std::vector<unsigned char> px(W * H * 4), row(W * 4);
     for (int page = 0; page < PG_COUNT; ++page) {
+        if (page == PG_INSTALL && !g_need_install) continue;
+        if (g_need_install && page != PG_INSTALL) continue;
         g_page = page;
         for (int f = 0; f < 4; ++f) {
             ImGui_ImplOpenGL3_NewFrame();
@@ -1091,7 +1216,15 @@ int main(int argc, char** argv) {
     }
     g_tex_emblem = load_tex(P("assets/launcher/emblem.png"));
 
+    for (int i = 1; i < argc; ++i)
+        if (!strcmp(argv[i], "--install")) {  // sem janela: --install <disco1> [disco2 disco3 disco4]
+            std::array<std::string, 4> d;
+            for (int k = 0; k < 4 && i + 1 + k < argc; ++k) d[k] = argv[i + 1 + k];
+            return install_headless(g_dir, d);
+        }
     load_all();
+    g_need_install = !fs::exists(game_exe()) && install_available(g_dir);
+    if (g_need_install) g_page = PG_INSTALL;
     if (shots) { render_shots(shots, io); return 0; }
     for (int i = 1; i < argc; ++i)
         if (!strcmp(argv[i], "--selftest")) {  // grava um conjunto fixo de opções (teste de integração)

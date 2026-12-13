@@ -15,7 +15,9 @@ find_package(SDL3 REQUIRED CONFIG COMPONENTS SDL3-static)
 add_executable(KoudelkaLauncher WIN32
     src/main.cpp
     src/store.cpp
+    src/install.cpp
     res/launcher.rc
+    ${UI}/tinyfiledialogs.c
     ${UI}/imgui/imgui.cpp
     ${UI}/imgui/imgui_draw.cpp
     ${UI}/imgui/imgui_tables.cpp
@@ -24,8 +26,15 @@ add_executable(KoudelkaLauncher WIN32
     ${UI}/imgui/backends/imgui_impl_opengl3.cpp)
 target_include_directories(KoudelkaLauncher PRIVATE ${UI}/imgui ${UI})
 target_compile_definitions(KoudelkaLauncher PRIVATE KL_VERSION="${KL_VERSION}" UNICODE _UNICODE)
-target_link_libraries(KoudelkaLauncher PRIVATE SDL3::SDL3-static opengl32 shell32)
+target_link_libraries(KoudelkaLauncher PRIVATE SDL3::SDL3-static opengl32 shell32 comdlg32 ole32)
 if(MINGW)
     target_link_options(KoudelkaLauncher PRIVATE -static -static-libgcc -static-libstdc++)
 endif()
 set_target_properties(KoudelkaLauncher PROPERTIES OUTPUT_NAME "Koudelka Launcher")
+
+# git.exe falso do pacote do jogador (ver src/nogit.c).
+add_executable(nogit src/nogit.c)
+set_target_properties(nogit PROPERTIES OUTPUT_NAME git)
+if(MINGW)
+    target_link_options(nogit PRIVATE -static)
+endif()

@@ -114,7 +114,14 @@ Launcher próprio: `tools/launcher/` gera `Koudelka Launcher.exe` (SDL3 + ImGui,
 páginas Início, Discos, Saves, Gráficos, Som, Controles, Cheats e Mods; ver o
 README). Gráficos e som vão para `settings.toml` (`[video]`/`[audio]`: os mods
 `psx.enhancement.*` de resolução, PGXP e CRT estão aposentados no runtime).
-Teste sem janela: `"Koudelka Launcher.exe" --shots <pasta>`. Cheats ainda só
+Teste sem janela: `"Koudelka Launcher.exe" --shots <pasta>`.
+Pacote do jogador (nada do jogo é distribuído): `tools/launcher/package.py` gera
+`dist/KoudelkaPC_Setup` (~700 MB: launcher, toolchain, código via git archive
+HEAD, libwebp, kdtool e um `git.exe` falso). Sem `KoudelkaPC.exe`, o launcher
+abre na página Instalação e recompila a partir do disco do jogador
+(`--install <disco1> [...]` sem janela; log em `setup/install.log`). Testado do
+zero: ~10 min, 99,985% nativo. Não use `PSX_DEPS_OFFLINE=1`: o psxrecomp o
+recusa mesmo com o libwebp pré-baixado. Cheats ainda só
 são guardados (`cheats.txt`); aplicá-los exige um mod de memória.
 
 Pendente:

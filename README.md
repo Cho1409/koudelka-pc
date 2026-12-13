@@ -62,6 +62,32 @@ cmake --build build/launcher
 python tools\launcher\stage.py   # copia o exe e os fundos de Koudelka_Art/ para dist\KoudelkaPC
 ```
 
+### Pacote do jogador (recompilação no PC dele)
+
+Como no Dino Crisis Modern Edition, o jogo **não é distribuído**: o pacote leva
+o launcher, o compilador e o código-fonte, e o jogo é recompilado no PC do
+jogador a partir do disco dele.
+
+```powershell
+cmake --build build/kdtool; cmake --build build/launcher
+python tools\launcher\package.py [--zip]   # gera dist\KoudelkaPC_Setup (~700 MB)
+```
+
+| Pasta do pacote | Conteúdo |
+|---|---|
+| `Koudelka Launcher.exe` | launcher com o assistente de instalação |
+| `setup/toolchain/` | llvm-mingw, CMake, Ninja e Python (toolchain `cmake-clang-v1`, sem os alvos ARM/x86) |
+| `setup/source/` | este repositório e os submódulos no commit atual (`git archive HEAD`) |
+| `setup/deps/libwebp/` | código do libwebp, para compilar sem internet (`FETCHCONTENT_SOURCE_DIR_PSX_LIBWEBP`) |
+| `setup/kdtool.exe` | converte CHD em BIN/CUE |
+| `setup/bin/git.exe` | stub: o build só pede a revisão do git e aceita "nogit" |
+
+Sem `KoudelkaPC.exe` na pasta, o launcher abre na página **Instalação**: o
+jogador escolhe o disco 1 (.cue, .chd ou .bin; os outros discos são achados na
+mesma pasta), o launcher copia os discos para `disc/`, roda `title.py build` com
+o compilador do pacote e monta a pasta do jogo. O log fica em `setup/install.log`.
+Sem janela: `"Koudelka Launcher.exe" --install <disco1> [disco2 disco3 disco4]`.
+
 A arte de fundo vem da pasta local `Koudelka_Art/` (fora do git). O ícone do K
 gótico (`packaging/icon/koudelka.ico`, também usado no `KoudelkaPC.exe` via
 `title.toml`) é gerado por `tools/launcher/make_icon.py`.
