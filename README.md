@@ -18,8 +18,9 @@ O executável recompilado faz o boot pela OpenBIOS (open source, sem BIOS da
 Sony), toca a abertura, mostra a tela de título e chega à primeira batalha.
 Os overlays de `/BIN` são compilados junto com o executável (perfil AOT em
 `aot/overlays.json`): 99,99% das instruções rodam nativas. As FMVs aparecem
-na largura inteira e há som. Ainda falta: troca de discos, conferir a
-qualidade do áudio e jogar além do início.
+na largura inteira e há som. Os 4 discos estão
+configurados; troque com Ctrl+L ou F10. Ainda falta: testar a troca pedida pela
+história, conferir a qualidade do áudio e jogar além do início.
 
 ## Requisitos
 

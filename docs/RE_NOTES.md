@@ -111,6 +111,20 @@ Execução sem janela por 5.400 frames (90 s), capturando a cada 300:
   no menu e na batalha, sem clipping. A qualidade ainda não foi comparada com o
   original.
 
+## Troca de discos
+
+- Os 4 discos estão em `[game] discs` com `disc_serials` (SLUS-01051,
+  SLUS-01100, SLUS-01101, SLUS-01102). Converter cada CHD com
+  `kdtool tocue` para `Disc/`.
+- Boot direto pelo disco 2 chega à tela de título.
+- Troca em execução (menu Ctrl+L / F10, ou `disc_select n=2` no servidor de
+  debug) com o jogo na abertura: a bandeja abre e fecha, e o jogo continua até
+  o título lendo o disco novo.
+- Trocar antes do jogo iniciar (ainda na BIOS) trava o boot com a tela
+  desligada. Não acontece no uso normal.
+- O pedido de troca da própria história (fim do disco 1) ainda não foi testado:
+  precisa de um save perto do fim do disco.
+
 ## Próximos passos
 
 1. Localizar no EXE o carregador de overlays (referências às strings

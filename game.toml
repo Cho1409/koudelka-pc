@@ -6,7 +6,14 @@ name = "Koudelka"
 id = "SLUS-01051"
 players = 1
 exe = "disc/SLUS_010.51"
-disc = "disc/Koudelka (USA) (Disc 1).cue"
+discs = [
+  "disc/Koudelka (USA) (Disc 1).cue",
+  "disc/Koudelka (USA) (Disc 2).cue",
+  "disc/Koudelka (USA) (Disc 3).cue",
+  "disc/Koudelka (USA) (Disc 4).cue",
+]
+# The boot EXE is identical on all four discs (only the serial differs).
+disc_serials = ["SLUS-01051", "SLUS-01100", "SLUS-01101", "SLUS-01102"]
 load_address = "0x80010000"
 entry_pc = "0x800A0A20"
 text_size = "0x000A5000"
