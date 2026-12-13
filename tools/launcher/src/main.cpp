@@ -99,6 +99,9 @@ static ImU32 U(const ImVec4& c, float a = -1) { ImVec4 x = c; if (a >= 0) x.w = 
 // o atlas continua pequeno mesmo em japonês e chinês.
 static ImVector<ImWchar> g_ranges;
 static bool g_fonts_dirty = false;
+// Coluna dos controles nas páginas de ajustes: 250 px, ou mais se um rótulo
+// traduzido for mais largo (volta a 250 quando o idioma muda).
+static float g_label_col = 250;
 
 static fs::path find_font(std::initializer_list<const char*> files) {
     for (const char* f : files) {
@@ -140,6 +143,7 @@ static ImFont* add_font(ImGuiIO& io, std::initializer_list<const char*> files, f
 static void build_fonts(ImGuiIO& io) {
     io.Fonts->Clear();
     build_ranges(io);
+    g_label_col = 250;
     const float scale = 1.0f;
     const char* serif[] = {"C:/Windows/Fonts/georgia.ttf", "assets/fonts/LatoLatin-Regular.ttf"};
     const char* serif_b[] = {"C:/Windows/Fonts/georgiab.ttf", "assets/fonts/LatoLatin-Bold.ttf"};
@@ -200,11 +204,13 @@ static void ornament(float w) {
     ImGui::Dummy(ImVec2(w, 14));
 }
 
+static void para(const char* text, ImVec4 col = ImVec4(0, 0, 0, 0), float width = 0);
+
 static void heading(const char* title, const char* subtitle) {
     ImGui::PushFont(F_title);
     ImGui::TextColored(GOLD, "%s", T(title));
     ImGui::PopFont();
-    if (subtitle) ImGui::TextColored(MUTED, "%s", T(subtitle));
+    if (subtitle) para(T(subtitle), MUTED, 0);  // quebra a linha: traduções podem ser mais longas
     ornament(ImGui::GetContentRegionAvail().x);
 }
 
@@ -221,6 +227,8 @@ static bool big_button(const char* label, ImVec2 size, bool primary) {
     ImGui::PushStyleColor(ImGuiCol_ButtonHovered, primary ? ImVec4(0.58f, 0.09f, 0.07f, 1) : ImVec4(0.30f, 0.09f, 0.06f, 1));
     ImGui::PushStyleColor(ImGuiCol_Text, primary ? ImVec4(1.0f, 0.86f, 0.52f, 1) : PARCH);
     ImGui::PushStyleColor(ImGuiCol_Border, GOLD_DIM);
+    // Alarga o botão se a tradução não couber na largura pedida.
+    size.x = std::max(size.x, ImGui::CalcTextSize(T(label)).x + 2 * ImGui::GetStyle().FramePadding.x);
     bool r = ImGui::Button((std::string(T(label)) + "###" + label).c_str(), size);
     ImGui::PopStyleColor(4);
     ImGui::PopFont();
@@ -229,7 +237,7 @@ static bool big_button(const char* label, ImVec2 size, bool primary) {
 
 // Texto com quebra de linha que também quebra entre ideogramas (o ImGui só quebra
 // em espaços, o que estraga parágrafos em japonês e chinês).
-static void para(const char* text, ImVec4 col = ImVec4(0, 0, 0, 0), float width = 0) {
+static void para(const char* text, ImVec4 col, float width) {
     if (col.w == 0) col = ImGui::GetStyleColorVec4(ImGuiCol_Text);
     float wrap = width > 0 ? width : ImGui::GetContentRegionAvail().x;
     ImFont* font = ImGui::GetFont();
@@ -272,11 +280,15 @@ static void help(const char* text) {
     }
 }
 
+// Largura de coluna fixa de tabela que cabe o título traduzido.
+static float colw(const char* en, float min) { return std::max(min, ImGui::CalcTextSize(T(en)).x + 8); }
+
 // Rótulo à esquerda, controle alinhado numa coluna.
 static void label(const char* text) {
     ImGui::AlignTextToFramePadding();
+    g_label_col = std::max(g_label_col, ImGui::GetCursorPosX() + ImGui::CalcTextSize(T(text)).x + 16);
     ImGui::TextUnformatted(T(text));
-    ImGui::SameLine(250);
+    ImGui::SameLine(g_label_col);
     ImGui::SetNextItemWidth(280);
 }
 
@@ -591,19 +603,22 @@ static void page_home() {
 
     ImGui::BeginChild("resumo", ImVec2(460, 0), ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeY);
     fs::path disc = g_dir / fs::u8path(g_discs[g_boot_disc]);
+    float col = 170;
+    for (const char* k : {"Boot disc", "Memory cards", "Internal resolution", "Executable"})
+        col = std::max(col, ImGui::GetCursorPosX() + ImGui::CalcTextSize(T(k)).x + 16);
     ImGui::TextColored(MUTED, "%s", T("Boot disc"));
-    ImGui::SameLine(170);
+    ImGui::SameLine(col);
     ImGui::Text(T("Disc %d"), g_boot_disc + 1);
     ImGui::SameLine();
     ImGui::TextColored(fs::exists(disc) ? OKC : BADC, "%s", fs::exists(disc) ? T("ready") : T("not found"));
     ImGui::TextColored(MUTED, "%s", T("Memory cards"));
-    ImGui::SameLine(170);
+    ImGui::SameLine(col);
     ImGui::Text(T("%d file(s), %d save(s)"), (int)g_cards.size(), card_saves());
     ImGui::TextColored(MUTED, "%s", T("Internal resolution"));
-    ImGui::SameLine(170);
+    ImGui::SameLine(col);
     ImGui::TextUnformatted(C_ires.sel < 0 ? T("Game default") : T(C_ires.labels[C_ires.sel]));
     ImGui::TextColored(MUTED, "%s", T("Executable"));
-    ImGui::SameLine(170);
+    ImGui::SameLine(col);
     ImGui::TextColored(fs::exists(game_exe()) ? OKC : BADC, "%s", game_exe().filename().string().c_str());
     ImGui::EndChild();
     ImGui::Dummy(ImVec2(0, 6));
@@ -618,9 +633,9 @@ static void page_discs() {
     ImGui::BeginChild("discs", ImVec2(0, 0), ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeY);
     static const char* serials[] = {"SLUS-01051", "SLUS-01100", "SLUS-01101", "SLUS-01102"};
     if (ImGui::BeginTable("t", 4, ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerH)) {
-        ImGui::TableSetupColumn(T("Boot"), ImGuiTableColumnFlags_WidthFixed, 70);
-        ImGui::TableSetupColumn(T("Disc"), ImGuiTableColumnFlags_WidthFixed, 120);
-        ImGui::TableSetupColumn(T("Serial"), ImGuiTableColumnFlags_WidthFixed, 130);
+        ImGui::TableSetupColumn(T("Boot"), ImGuiTableColumnFlags_WidthFixed, colw("Boot", 70));
+        ImGui::TableSetupColumn(T("Disc"), ImGuiTableColumnFlags_WidthFixed, colw("Disc", 120));
+        ImGui::TableSetupColumn(T("Serial"), ImGuiTableColumnFlags_WidthFixed, colw("Serial", 130));
         ImGui::TableSetupColumn(T("File"));
         ImGui::TableHeadersRow();
         for (int i = 0; i < (int)g_discs.size(); ++i) {
@@ -676,9 +691,9 @@ static void page_saves() {
         } else {
             ImGui::TextColored(MUTED, T("%d save(s), %d of 15 blocks free"), (int)card.saves.size(), card.free_blocks);
             if (!card.saves.empty() && ImGui::BeginTable("s", 3, ImGuiTableFlags_RowBg)) {
-                ImGui::TableSetupColumn(T("Block"), ImGuiTableColumnFlags_WidthFixed, 60);
-                ImGui::TableSetupColumn(T("Size"), ImGuiTableColumnFlags_WidthFixed, 80);
-                ImGui::TableSetupColumn(T("Save"));
+                ImGui::TableSetupColumn(T("Block"), ImGuiTableColumnFlags_WidthFixed, colw("Block", 60));
+                ImGui::TableSetupColumn(T("Size"), ImGuiTableColumnFlags_WidthFixed, colw("Size", 80));
+                ImGui::TableSetupColumn(T("Saved game"));
                 ImGui::TableHeadersRow();
                 for (auto& s : card.saves) {
                     ImGui::TableNextRow();
@@ -824,8 +839,8 @@ static void page_controls() {
     for (auto* p : g_pads) { ImGui::SameLine(); ImGui::TextColored(OKC, "%s", SDL_GetGamepadName(p)); }
     ImGui::Spacing();
     if (ImGui::BeginTable("ctl", 3, ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerH)) {
-        ImGui::TableSetupColumn(T("PS1 button"), ImGuiTableColumnFlags_WidthFixed, 170);
-        ImGui::TableSetupColumn(T("Keyboard"), ImGuiTableColumnFlags_WidthFixed, 230);
+        ImGui::TableSetupColumn(T("PS1 button"), ImGuiTableColumnFlags_WidthFixed, colw("PS1 button", 170));
+        ImGui::TableSetupColumn(T("Keyboard"), ImGuiTableColumnFlags_WidthFixed, colw("Keyboard", 230));
         ImGui::TableSetupColumn(T("Controller"));
         ImGui::TableHeadersRow();
         for (auto& in : k_inputs) {
