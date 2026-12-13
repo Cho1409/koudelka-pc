@@ -68,6 +68,20 @@ Varredura estática (`kdtool exe`):
 `EVTSOUND`, `MDT`, `MENU`, `MGS`, `MODEL`, `MONSTER`, `MOTION`, `MOVIE`,
 `RURI`. Há um arquivo de preenchimento `_ZYXWVUT.ZYX` (~27 MB) no fim do disco.
 
+## Primeiro boot (psxrecomp + OpenBIOS)
+
+Execução sem janela por 5.400 frames (90 s), capturando a cada 300:
+
+- Entrada no jogo no frame 194; logo da Infogrames e FMV de abertura tocam.
+- Instruções: 39,7% nativas, **60,3% interpretadas**. O interpretador está
+  rodando o código que entra em RAM em tempo de execução, provavelmente
+  `MOVIE.BIN` e os demais overlays de `/BIN`. Próximo foco: compilar esses
+  overlays (AOT).
+- A imagem aparece deslocada na horizontal: o logo é cortado à esquerda e há
+  uma faixa preta à direita. Hipótese: faixa de exibição horizontal (GP1
+  0x06) ou largura do modo de vídeo. Investigar.
+- `bios_hle` não está disponível com a OpenBIOS; as chamadas de kernel ficam LLE.
+
 ## Próximos passos
 
 1. Localizar no EXE o carregador de overlays (referências às strings

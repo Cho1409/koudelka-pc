@@ -1,46 +1,67 @@
 # Koudelka PC
 
-RecompilaÃ§Ã£o estÃ¡tica de **Koudelka** (PlayStation, 1999) para PC, em C.
+Recompilação estática de **Koudelka** (PlayStation, 1999) para PC, em C.
 
-> Este repositÃ³rio **nÃ£o contÃ©m nenhum dado do jogo**. VocÃª precisa da sua
-> prÃ³pria cÃ³pia dos discos. O cÃ³digo do jogo Ã© recompilado localmente a partir
+> Este repositório **não contém nenhum dado do jogo**. Você precisa da sua
+> própria cópia dos discos. O código do jogo é recompilado localmente a partir
 > do seu disco.
 
 Inspirado em [Dino Crisis Modern Edition](https://github.com/Rotmill/Dino-Crisis-Modern-Edition)
-e [Parasite Eve PC](https://github.com/khasinski/parasite-eve-pc).
-Detalhes da abordagem em [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+e [Parasite Eve PC](https://github.com/khasinski/parasite-eve-pc), usando o
+framework [psxrecomp](https://github.com/RetroPortingToolKit/psxrecomp).
+Detalhes da abordagem em [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) e notas
+de engenharia reversa em [docs/RE_NOTES.md](docs/RE_NOTES.md).
 
 ## Estado
 
-Fase inicial: ferramentas de extraÃ§Ã£o e anÃ¡lise do executÃ¡vel.
+O executável recompilado faz o boot pela OpenBIOS (open source, sem BIOS da
+Sony) e toca o logo e a FMV de abertura. Ainda falta: compilar os overlays de
+`/BIN` (hoje rodam no interpretador), tela de título, jogo, som verificado,
+troca de discos.
 
 ## Requisitos
 
-- CMake 3.20+, Ninja e um compilador C (clang ou gcc)
-- Imagens dos discos de Koudelka (USA) em `.chd`, `.bin/.cue` ou `.iso`, em `Disc/`
+- Windows x64, CMake 3.20+, Ninja e clang (toolchain `cmake-clang-v1`)
+- Python 3.11+ e Git
+- Imagens dos discos de Koudelka (USA) em `Disc/` (`.chd` ou `.bin/.cue`)
 
-## Build das ferramentas
+## Build
 
-```sh
+```powershell
 git clone --recurse-submodules https://github.com/Cho1409/Koudelka.git
-cmake -S . -B build -G Ninja -DCMAKE_C_COMPILER=clang
-cmake --build build
+cd Koudelka
+
+# 1. Ferramenta de disco (lê CHD) e conversão do disco 1 para BIN/CUE
+cmake -S tools/kdtool -B build/kdtool -G Ninja -DCMAKE_C_COMPILER=clang
+cmake --build build/kdtool
+build/kdtool/kdtool.exe tocue "Disc/Koudelka (USA) (Disc 1).chd" "Disc/cue/disc1/Koudelka (USA) (Disc 1).cue"
+
+# 2. Gera o C a partir do executável do disco e compila o jogo
+python psxrecomp/tools/title.py build --project-root . --mode release `
+  --disc "Disc/cue/disc1/Koudelka (USA) (Disc 1).cue" "--cmake-arg=-DPSXRECOMP_BIOS_STEMS=OpenBIOS"
+
+# 3. Roda
+build/release/Koudelka.exe --no-launcher --disc "Disc/cue/disc1/Koudelka (USA) (Disc 1).cue"
 ```
 
-## Uso do kdtool
+O C gerado (~7 milhões de linhas, 4.352 funções) fica em `build/generated/` e
+nunca é versionado.
 
-```sh
-build/kdtool info    "Disc/Koudelka (USA) (Disc 1).chd"
-build/kdtool ls      "Disc/Koudelka (USA) (Disc 1).chd" -r
-build/kdtool extract "Disc/Koudelka (USA) (Disc 1).chd" SLUS_xxx.xx extracted/SLUS_xxx.xx
-build/kdtool exe     extracted/SLUS_xxx.xx
-build/kdtool funcs   extracted/SLUS_xxx.xx > extracted/functions.csv
+## kdtool
+
+```powershell
+build/kdtool/kdtool.exe info    "Disc/Koudelka (USA) (Disc 1).chd"
+build/kdtool/kdtool.exe ls      "Disc/Koudelka (USA) (Disc 1).chd" -r
+build/kdtool/kdtool.exe extract "Disc/Koudelka (USA) (Disc 1).chd" SLUS_010.51 extracted/SLUS_010.51
+build/kdtool/kdtool.exe exe     extracted/SLUS_010.51
+build/kdtool/kdtool.exe funcs   extracted/SLUS_010.51 > extracted/functions.csv
+build/kdtool/kdtool.exe tocue   "Disc/Koudelka (USA) (Disc 2).chd" "Disc/cue/disc2/Koudelka (USA) (Disc 2).cue"
 ```
 
-Tudo em `extracted/` fica fora do git.
+Tudo em `extracted/`, `Disc/` e `build/` fica fora do git.
 
-## LicenÃ§a
+## Licença
 
-CÃ³digo deste repositÃ³rio: MIT. O framework de recompilaÃ§Ã£o psxrecomp, quando
-integrado, mantÃ©m a prÃ³pria licenÃ§a (PolyForm Noncommercial 1.0.0).
-Koudelka Ã© marca de seus respectivos donos.
+Código deste repositório: MIT. O psxrecomp (submódulo) mantém a própria
+licença, PolyForm Noncommercial 1.0.0, o que torna builds do jogo não
+comerciais. Koudelka é marca de seus respectivos donos.

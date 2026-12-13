@@ -59,14 +59,26 @@ Disc/*.chd ──kdtool──► extracted/ (SYSTEM.CNF, SLUS_xxx.xx, arquivos d
 
 ## Estrutura do repositório
 
+Segue o layout de "título" do psxrecomp (`tools/title.py add`):
+
 ```
-CMakeLists.txt        build das ferramentas (e, depois, do jogo)
-game.toml             configuração do psxrecomp para Koudelka (rascunho)
-tools/kdtool/         C: leitor de BIN/ISO/CHD, ISO9660, análise PS-X EXE
-third_party/          dependências (libchdr; psxrecomp a seguir)
+CMakeLists.txt        psxrecomp_add_title() (gerado pelo title.py)
+game.toml             identidade do disco, endereços do EXE, opções do runtime
+title.toml            manifesto do título
+seeds/                sementes de funções para o recompilador (só endereços)
+packaging/            receita de release do psxrecomp
+mods/                 pacotes de mod pré-carregados
+psxrecomp/            framework (submódulo, PolyForm Noncommercial)
+recomp-ui/            UI/launcher do framework (submódulo)
+tools/kdtool/         C: leitor de BIN/ISO/CHD, CHD->BIN/CUE, ISO9660, PS-X EXE
+third_party/libchdr/  leitura de CHD (submódulo, BSD)
 docs/                 esta documentação e notas de engenharia reversa
-src/                  (futuro) hooks e melhorias sobre o código recompilado
 ```
+
+O psxrecomp sonda o disco a partir de um `.cue` estilo Redump, por isso o
+`kdtool tocue` converte os CHD para `Disc/cue/` (fora do git). O build release
+usa só a OpenBIOS (`-DPSXRECOMP_BIOS_STEMS=OpenBIOS`), já que não há BIOS da
+Sony na máquina.
 
 ## Próximos passos
 
