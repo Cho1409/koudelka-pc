@@ -205,11 +205,25 @@ Execução sem janela por 5.400 frames (90 s), capturando a cada 300:
     (`psx_mod_disc_file_extent`). Testado: `movie_SC01` depois do NEW GAME.
   - Tabela de arquivos do disco carregada (`DISKNOn.BIN`): string
     `KoudelkaDiscNoN` em `0x801CB3A0` (heap; ainda não usada).
-- Pendente: chefes e finais. Os finais devem ser `SC19`, `SC20`/`SC20_0` e
-  `ENDING` no disco 4 (créditos), mas falta ver qual é qual. Os chefes devem sair
-  das flags de história ou dos vídeos depois de cada luta; precisa de saves
-  avançados para conferir. Também falta conferir os endereços do grupo depois de um
-  load e no disco 2.
+- Chefes e finais: as lutas não têm flag nem vídeo próprio. No fim de cada
+  batalha sai `win_d<disco>_hp_<HP>` ou `lose_d<disco>_hp_<HP>`, com o HP máximo do
+  inimigo mais forte. As unidades de batalha começam com o ponteiro `0x80017ADC`
+  (HP atual/máximo em +0x14/+0x16); as dos inimigos ficam no heap abaixo de
+  `0x801CD000` e são lidas duas vezes por segundo durante a luta. A lista liga o HP
+  de cada chefe (valores do LP do lparchive): Giant Plant 1500, Seekers 1200, Mummy
+  Bride 1225, Doppelgangers 961, Mad Fly 3025, Dark Young 2916, Thief 2116, Chimera
+  4225, Gug 5329, Scapegoat 9216, Apostle 8281, Patrick's Vine 10201, Elaine (casulo,
+  duas lutas) 11811 e a forma final 22801. Vencer a forma final dá o final bom;
+  perder dá o final canônico (a história segue, sem GAMEEND), então
+  `lose_d4_hp_22801` é a conquista perdível. Testado: uma batalha aleatória no
+  disco 4 saiu com HP 6889, o valor da RAM. Vitória é detectada pela EXP do grupo:
+  matar inimigos zerando o HP pela RAM não dá EXP e conta como derrota.
+- Save público (GameFAQs, DexDrive `.gme`: cartão bruto depois de 3904 bytes de
+  cabeçalho), disco 4: ao carregar, saem na hora (como earlier) primeira vitória,
+  discos 2 a 4 e níveis 20 e 40. Detecção do load e endereços do grupo conferidos.
+  Partida do Adso desse save até o final canônico: vídeos `SC18` e `SC20`.
+- Título no disco 4: START abre NEW GAME/CONTINUE; X sozinho começa um jogo novo.
+  No campo, o nome da sala bloqueia o andar até apertar X.
 - Ferramentas: `tools/debug/ram.py` (dump/peek/diff da RAM), `drive.py` (botões e
   módulo pelo servidor de debug), `xref.py` (disassembly e referências num dump).
   O exe de debug roda sem janela com `--hidden-window`.

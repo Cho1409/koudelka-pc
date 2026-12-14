@@ -17,6 +17,10 @@
  * rewind restore guest RAM behind the game's back: they make the session
  * Casual, and so does any cheat that is turned on.
  *
+ * Plain events too: "movie_<NAME>" when a movie plays, and "win_d<disc>_hp_<N>"
+ * or "lose_d<disc>_hp_<N>" when a battle ends (N = max HP of the strongest
+ * enemy), which is how the list recognizes bosses and the two endings.
+ *
  * Test without the launcher: set RL_ACH_TEST to the list file
  * (docs/achievements/koudelka.json); unlocks are written to the console and to
  * rl_achievements_test.log. See docs/RE_NOTES.md, section Achievements. */
@@ -77,6 +81,13 @@ static const uint32_t k_level[3] = {0x801CE03Fu, 0x801CFA37u, 0x801D142Fu};
 static const uint32_t k_exp[3] = {0x801CE114u, 0x801CFB0Cu, 0x801D1504u};
 #define KA_KOUDELKA 2
 
+/* Battle units (party and enemies) start with this pointer; current and max HP
+ * are halfwords at +0x14/+0x16. Enemy units live on the heap below the party
+ * structs at 0x801CD000. */
+#define KA_UNIT_TAG 0x80017ADCu
+#define KA_HEAP_BEGIN 0x80100000u
+#define KA_HEAP_END 0x801CD000u
+
 /* ---- State ------------------------------------------------------------ */
 
 typedef struct KaGoal {
@@ -102,6 +113,8 @@ static uint32_t s_movie_lba[KA_MOVIES]; /* first sector, 0 = not on this disc */
 static uint32_t s_movie_sectors[KA_MOVIES];
 static uint32_t s_movie_sent[(KA_MOVIES + 31) / 32];
 static uint32_t s_seek_lba;
+static uint32_t s_enemy_max_hp; /* strongest enemy seen in this battle */
+static int s_battle_frames;
 static int s_seek_frames;
 
 /* ---- Helpers ---------------------------------------------------------- */
@@ -293,6 +306,31 @@ static void ka_check_movie(void)
     }
 }
 
+/* ---- Battles ---------------------------------------------------------- */
+
+/* Strongest enemy (by max HP) currently on the heap. */
+static void ka_scan_enemies(void)
+{
+    for (uint32_t a = KA_HEAP_BEGIN; a < KA_HEAP_END; a += 4) {
+        if (psx_mod_read_word(a) != KA_UNIT_TAG) continue;
+        const uint32_t hp = psx_mod_read_half(a + 0x14), max = psx_mod_read_half(a + 0x16);
+        if (max == 0 || hp > max) continue;
+        if (max > s_enemy_max_hp) s_enemy_max_hp = max;
+    }
+}
+
+/* Bosses have no flag of their own: a battle ends with "win_d<disc>_hp_<max HP>"
+ * or "lose_d<disc>_hp_<max HP>", for the strongest enemy in it, and the list
+ * maps the bosses' values (docs/achievements/koudelka.json). */
+static void ka_battle_over(int won)
+{
+    if (s_enemy_max_hp == 0) return;
+    char event[48];
+    snprintf(event, sizeof event, "%s_d%d_hp_%lu", won ? "win" : "lose", psx_mod_mounted_disc(),
+             (unsigned long)s_enemy_max_hp);
+    rl_ach_event(event);
+}
+
 /* ---- Per-frame -------------------------------------------------------- */
 
 static void ka_update_module(void)
@@ -312,14 +350,19 @@ static void ka_update_module(void)
     if (id == KA_MOD_BATTLE) {
         s_in_battle = 1;
         s_battle_exp = ka_party_exp();
+        s_enemy_max_hp = 0;
+        s_battle_frames = 0;
     } else if (was == KA_MOD_BATTLE && s_in_battle) {
         s_in_battle = 0;
-        /* Won: the party got experience. A lost battle ends in GAMEEND. */
-        if (id != KA_MOD_GAMEEND && ka_party_exp() > s_battle_exp) {
+        /* Won: the party got experience. A lost battle ends in GAMEEND, or in
+         * the story when it is the last one. */
+        const int won = id != KA_MOD_GAMEEND && ka_party_exp() > s_battle_exp;
+        if (won) {
             ++s_battles_won;
             ka_stats_save();
             psx_mod_counter_add("achievements.battles_won", 1);
         }
+        ka_battle_over(won);
     }
 }
 
@@ -348,6 +391,8 @@ static void ka_vblank(void)
         if (koudelka_cheats_on() > 0) rl_ach_casual("cheats");
     }
     ka_update_module();
+    /* Enemies are set up after the battle overlay starts: look twice a second. */
+    if (s_module == KA_MOD_BATTLE && s_in_battle && (s_battle_frames++ % 30) == 15) ka_scan_enemies();
     ka_update_timer();
     ka_check_goals();
     ka_check_movie();
