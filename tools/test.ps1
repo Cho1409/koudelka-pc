@@ -54,6 +54,9 @@ function Invoke-Step([string]$Name, [scriptblock]$Body) {
 }
 function Assert-Exit([string]$What) { if ($LASTEXITCODE -ne 0) { throw "$What failed (exit $LASTEXITCODE)" } }
 function Invoke-Logged([string]$Log, [scriptblock]$Cmd) {
+    # Windows PowerShell turns a native tool's stderr into an error record; with
+    # "Stop" that aborts the step at the tool's first progress line.
+    $ErrorActionPreference = "Continue"
     & $Cmd *> $Log
     $code = $LASTEXITCODE
     if ($code -ne 0) { Get-Content $Log -Tail 25 | Write-Host; throw "see $Log (exit $code)" }
@@ -97,7 +100,7 @@ if ($Game) {
     if (-not $Disc) { $Disc = Join-Path $Root "Disc\Koudelka (USA) (Disc 1).cue" }
     if (-not (Test-Path $Disc)) { throw "disc not found: $Disc (pass -Disc <cue>)" }
     $Disc = (Resolve-Path $Disc).Path
-    $gameExe = if ($GameExe) { (Resolve-Path $GameExe).Path } else { Join-Path $Root "build\release\Koudelka.exe" }
+    $exePath = if ($GameExe) { (Resolve-Path $GameExe).Path } else { Join-Path $Root "build\release\Koudelka.exe" }
 
     if (-not $SkipGameBuild -and -not $GameExe) {
         Invoke-Step "Game build (release)" {
@@ -108,7 +111,7 @@ if ($Game) {
     }
 
     Invoke-Step "Game smoke test (to the first battle)" {
-        if (-not (Test-Path $gameExe)) { throw "missing $gameExe" }
+        if (-not (Test-Path $exePath)) { throw "missing $exePath" }
         $run = Join-Path $Out "game"
         Remove-Item -Recurse -Force $run -ErrorAction SilentlyContinue
         New-Item -ItemType Directory -Force "$run\frames", "$run\memcards" | Out-Null
@@ -116,15 +119,26 @@ if ($Game) {
         $lines = @("600 START", "620 -")
         $i = 0; for ($f = 1000; $f -lt $Frames - 300; $f += 120) { $lines += "$f $(if ($i++ % 2) { 'CROSS' } else { 'START' })"; $lines += "$($f + 20) -" }
         Set-Content -Encoding ascii "$run\input.txt" $lines
-        $report = Join-Path (Split-Path $gameExe) "psx_last_run_report.json"
+        $report = Join-Path (Split-Path $exePath) "psx_last_run_report.json"
         Remove-Item $report -ErrorAction SilentlyContinue
         $gargs = @("--no-launcher", "--game", "`"$Root\game.toml`"", "--disc", "`"$Disc`"",
                   "--capture-out", "`"$run\frames`"", "--capture-every", "600", "--exit-at-frame", "$Frames",
                   "--input-script", "`"$run\input.txt`"", "--capture-wav", "`"$run\audio.wav`"",
                   "--memcard-dir", "`"$run\memcards`"")
-        $p = Start-Process -FilePath $gameExe -ArgumentList $gargs -WorkingDirectory (Split-Path $gameExe) `
-            -RedirectStandardError "$run\stderr.log" -RedirectStandardOutput "$run\stdout.log" -Wait -PassThru -WindowStyle Hidden
+        # Recomp Achievements Test Mode: the draft list, unlocks go to achievements.log.
+        $env:RL_ACH_TEST = Join-Path $Root "docs\achievements\koudelka.json"
+        $env:RL_ACH_TEST_LOG = Join-Path $run "achievements.log"
+        try {
+            $p = Start-Process -FilePath $exePath -ArgumentList $gargs -WorkingDirectory (Split-Path $exePath) `
+                -RedirectStandardError "$run\stderr.log" -RedirectStandardOutput "$run\stdout.log" -Wait -PassThru -WindowStyle Hidden
+        } finally { Remove-Item Env:RL_ACH_TEST, Env:RL_ACH_TEST_LOG -ErrorAction SilentlyContinue }
         if ($p.ExitCode -ne 0) { Get-Content "$run\stderr.log" -Tail 20 | Write-Host; throw "game exit $($p.ExitCode)" }
+
+        $ach = Join-Path $run "achievements.log"
+        if (-not (Test-Path $ach) -or -not (Select-String -Quiet -Path $ach -Pattern 'from event "new_game"')) {
+            throw "achievements: no new_game unlock in $ach"
+        }
+        Write-Host "  achievements: new_game unlocked (Test Mode)"
 
         $pngs = @(Get-ChildItem "$run\frames" -Recurse -Filter *.png)
         $want = [math]::Floor($Frames / 600) - 1

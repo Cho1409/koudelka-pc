@@ -1,0 +1,20 @@
+format_version = 5
+id = "slus-01051.achievements"
+version = "1.0.0"
+name = "Achievements"
+resolver = "declarative"
+save_compatibility = "shared"
+
+[[target]]
+game_id = "SLUS-01051"
+
+[[feature]]
+id = "achievements"
+name = "Recomp Achievements"
+description = "Reports achievements to RecompLauncher when the game is started from it. Outside RecompLauncher it changes nothing."
+group = "Gameplay"
+default_enabled = true
+
+[[plugin]]
+feature = "achievements"
+id = "slus-01051.achievements"

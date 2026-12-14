@@ -21,6 +21,7 @@ Koudelka PC
 - **Fast forward:** hold Tab, or press F9 to turn it on and off (speed setting 2x to 5x; the real gain depends on the PC).
 - **Keyboard and controller remapping**, with analog dead zone, plus rebindable game hotkeys.
 - **Problem reports:** each session writes `KoudelkaPC_log.txt`, and About > Create report packs the log and diagnostics into a .zip.
+- **Recomp Achievements:** started from [RecompLauncher](https://recomplauncher.com), the game reports achievements (story progress, the first battle, levels, battles won). Cheats, save states and rewind make the session Casual.
 - **Mods:** psxrecomp mod packages can be turned on and off from the launcher.
 - **Launcher in five languages:** English, Brazilian Portuguese, Japanese, Russian and Simplified Chinese.
 
@@ -121,7 +122,7 @@ The launcher lives in `tools/launcher` and the player package is made by `tools/
 ## Credits
 
 - [psxrecomp](https://github.com/RetroPortingToolKit/psxrecomp) and recomp-ui by RetroPortingToolKit: the recompiler and runtime.
-- [SDL3](https://github.com/libsdl-org/SDL), [Dear ImGui](https://github.com/ocornut/imgui), [libchdr](https://github.com/rtissera/libchdr), OpenBIOS (from the PCSX-Redux project).
+- [SDL3](https://github.com/libsdl-org/SDL), [Dear ImGui](https://github.com/ocornut/imgui), [libchdr](https://github.com/rtissera/libchdr), OpenBIOS (from the PCSX-Redux project), [Recomp Achievements](https://github.com/elripalda/RecompAchievements) (with rcheevos and cJSON).
 - Inspired by [Dino Crisis - Modern Edition](https://github.com/Rotmill/Dino-Crisis-Modern-Edition), [Parasite Eve PC](https://github.com/khasinski/parasite-eve-pc) and [Dragon's Crown Pro PC](https://github.com/saulob/dragons-crown-pro-pc).
 
 Koudelka PC is a free, open-source project made for the community and developed in my free time.
