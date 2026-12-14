@@ -150,8 +150,12 @@ Pendente:
    usando, então **não capture a tela nem roube o foco**. O empacotador oficial
    (`package_title_release.ps1`) falha por falta do MSYS2/ZLIB (`C:\msys64`).
    `packaging/release.toml` já usa AOT `static`.
-2. **Melhorias de vídeo:** resolução interna (`[video] internal_resolution`,
-   supersampling). Widescreen é difícil por causa dos cenários pré-renderizados.
+2. **Melhorias de vídeo:** a página Gráficos já expõe resolução interna, PGXP,
+   filtros, FXAA (`antialiasing_mode`), mipmaps e anisotrópico (`texture_lod`,
+   `anisotropic_filtering`) e suavização de cor das FMVs (`fmv_chroma_smoothing`);
+   os quatro últimos só valem no OpenGL. Depois da v0.1.0: 60 fps interpolado
+   (exige adaptador de cena por jogo) e pacotes HD feitos pelo jogador. Widescreen
+   descartado (cenários pré-renderizados em 4:3).
 3. **O Adso vai testar jogando:** salvar e carregar (sala com [S]), troca de
    disco pedida pela história e qualidade do som.
 4. **PR para a `master`:** só quando o Adso pedir.
