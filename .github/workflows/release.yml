@@ -95,6 +95,8 @@ jobs:
           Write-Host $out
           if ($LASTEXITCODE -ne 1 -or $out -notmatch "wrong-input disc1") { throw "--prepare smoke test failed" }
           Get-Item dist\KoudelkaPC-v*-Windows-x64.zip | ForEach-Object { "{0}  {1:N0} MB" -f $_.Name, ($_.Length / 1MB) }
+          # The refusal above leaves $LASTEXITCODE = 1, which pwsh would return as the step result.
+          exit 0
       - uses: actions/upload-artifact@v4
         with:
           name: KoudelkaPC-Windows-x64
