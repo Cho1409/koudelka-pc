@@ -36,6 +36,7 @@
 #include <array>
 #include <chrono>
 #include "store.hpp"
+#include "default_cheats.h"
 #include "install.hpp"
 #include "lang.hpp"
 #include "tinyfiledialogs.h"
@@ -367,10 +368,26 @@ static void save_opt(Opt& o) {
     o.changed = false;
 }
 
+static void save_cheats();
+
 static void load_cheats() {
     g_cheats.clear();
     TextDoc d;
-    d.load(P("cheats.txt"));
+    std::error_code ec;
+    const bool seed = !fs::exists(P("cheats.txt"), ec);
+    if (seed) {
+        /* First run: offer the consolidated list for this version, all off. */
+        std::string text = k_default_cheats;
+        size_t a = 0;
+        while (a < text.size()) {
+            size_t b = text.find('\n', a);
+            if (b == std::string::npos) b = text.size();
+            d.lines.push_back(text.substr(a, b - a));
+            a = b + 1;
+        }
+    } else {
+        d.load(P("cheats.txt"));
+    }
     for (const auto& raw : d.lines) {
         std::string l = trim(raw);
         if (l.empty() || l[0] == '#') continue;
@@ -380,6 +397,40 @@ static void load_cheats() {
             g_cheats.back().codes += (g_cheats.back().codes.empty() ? "" : "\n") + l;
         }
     }
+    if (seed) save_cheats();
+}
+
+/* Guest addresses a cheat writes (80/30 codes; conditions only read). Two
+ * cheats that write the same address fight each other every frame. */
+static std::vector<unsigned> cheat_writes(const std::string& codes) {
+    std::vector<unsigned> out;
+    size_t a = 0;
+    while (a < codes.size()) {
+        size_t b = codes.find('\n', a);
+        if (b == std::string::npos) b = codes.size();
+        std::string l = trim(codes.substr(a, b - a));
+        a = b + 1;
+        if (l.size() < 8) continue;
+        unsigned v = 0;
+        if (sscanf(l.c_str(), "%8x", &v) != 1) continue;
+        const unsigned type = v >> 24, addr = v & 0x1FFFFFu;
+        if (type == 0x80) { out.push_back(addr & ~1u); out.push_back((addr & ~1u) + 1); }
+        else if (type == 0x30) out.push_back(addr);
+    }
+    return out;
+}
+
+/* Turning cheat i on turns off every other cheat that writes an address it
+ * writes. Returns how many were turned off. */
+static int cheat_resolve_conflicts(int i) {
+    const auto mine = cheat_writes(g_cheats[i].codes);
+    int off = 0;
+    for (int j = 0; j < (int)g_cheats.size(); ++j) {
+        if (j == i || !g_cheats[j].on) continue;
+        for (unsigned a : cheat_writes(g_cheats[j].codes))
+            if (std::find(mine.begin(), mine.end(), a) != mine.end()) { g_cheats[j].on = false; ++off; break; }
+    }
+    return off;
 }
 
 static void save_cheats() {
@@ -1248,8 +1299,9 @@ static void page_cheats() {
     heading("Cheats", "PS1 GameShark / Action Replay codes (US version, SLUS-01051).");
     ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(0.30f, 0.18f, 0.04f, 0.55f));
     ImGui::BeginChild("aviso", ImVec2(0, 0), ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeY);
-    para(T("Codes are stored in cheats.txt, but this version of the game does not apply them yet. "
-                             "Applying them needs a memory mod for Koudelka, which is the project's next step."));
+    para(T("Turn a cheat on, then start the game: codes apply from the next game start. "
+           "Turning on a cheat turns off any other cheat that changes the same values. "
+           "The Cheat Codes mod (Mods page) must stay on."));
     ImGui::EndChild();
     ImGui::PopStyleColor();
     ImGui::Spacing();
@@ -1258,7 +1310,7 @@ static void page_cheats() {
         auto& c = g_cheats[i];
         ImGui::PushID(i);
         ImGui::BeginChild("c", ImVec2(0, 0), ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeY);
-        ImGui::Checkbox("##on", &c.on);
+        if (ImGui::Checkbox("##on", &c.on) && c.on) cheat_resolve_conflicts(i);
         ImGui::SameLine();
         ImGui::SetNextItemWidth(360);
         input_str("##name", c.name, false);

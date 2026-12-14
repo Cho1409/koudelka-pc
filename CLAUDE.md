@@ -27,8 +27,11 @@ do Dino Crisis Modern Edition. Leia isto antes de qualquer trabalho.
 - Para economizar tokens, delegue tarefas grandes e independentes a sessões
   novas, cada uma com um briefing que aponte para este arquivo.
 - `psxrecomp/CLAUDE.md` são as regras do **framework** (submódulo de terceiros).
-  Não altere o submódulo: ajuste o jogo pelo `game.toml`, pelo `title.toml` e
-  pelos perfis em `aot/`.
+  Prefira ajustar o jogo pelo `game.toml`, pelo `title.toml` e pelos perfis em
+  `aot/`. O submódulo aponta para o fork `Cho1409/psxrecomp` (branch
+  `koudelka/preboot-disc-change`, com a correção da troca de disco na BIOS);
+  mudanças nele só com o OK do Adso, e cada uma vira PR também no
+  `RetroPortingToolKit/psxrecomp`. Commits no fork usam o e-mail noreply do GitHub.
 
 ## Layout
 
@@ -109,7 +112,8 @@ python psxrecomp\tools\title.py build --project-root . --mode release --disc "Di
   da VRAM. Por isso usamos `[video] depth24_trailing_margin = 0`.
 - Discos: os 4 estão em `[game] discs`, com seriais SLUS-01051, 01100, 01101 e
   01102. A troca durante o jogo é pelo menu Ctrl+L / F10 ou por `disc_select`.
-  Trocar ainda na BIOS trava o boot.
+  Trocar ainda na BIOS reinicia o jogo com o disco escolhido (correção no fork
+  `Cho1409/psxrecomp`, ver `docs/RE_NOTES.md`).
 - Memory card: `card1.mcd`/`card2.mcd` (128 KB, formato padrão) ficam na pasta do
   executável. O jogo só salva em salas com **[S]** antes do nome (Círculo →
   Temporary Save).
@@ -133,8 +137,11 @@ HEAD, libwebp, kdtool e um `git.exe` falso). Sem `KoudelkaPC.exe`, o launcher
 abre na página Instalação e recompila a partir do disco do jogador
 (`--install <disco1> [...]` sem janela; log em `setup/install.log`). Testado do
 zero: ~10 min, 99,985% nativo. Não use `PSX_DEPS_OFFLINE=1`: o psxrecomp o
-recusa mesmo com o libwebp pré-baixado. Cheats ainda só
-são guardados (`cheats.txt`); aplicá-los exige um mod de memória.
+recusa mesmo com o libwebp pré-baixado. Cheats: `src/cheats.c` (plugin do pacote
+`mods/preloaded/packages/slus-01051.cheats`, ligado por padrão) lê o `cheats.txt`
+ao iniciar e aplica os códigos a cada VBlank. Escritas em código só funcionam
+com equivalente nativo (stores listados em `[recompiler] mod_instruction_sites`);
+ver `docs/RE_NOTES.md`, seção Cheats.
 
 Pendente:
 1. **Versão jogável:** existe a pasta local `dist/KoudelkaPC/` (ignorada pelo git;

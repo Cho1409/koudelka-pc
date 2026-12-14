@@ -1,0 +1,20 @@
+format_version = 5
+id = "slus-01051.cheats"
+version = "1.0.0"
+name = "Cheats"
+resolver = "declarative"
+save_compatibility = "shared"
+
+[[target]]
+game_id = "SLUS-01051"
+
+[[feature]]
+id = "cheats"
+name = "Cheat Codes"
+description = "Applies the codes turned on in the launcher's Cheats page (cheats.txt). With no code turned on, it changes nothing."
+group = "Gameplay"
+default_enabled = true
+
+[[plugin]]
+feature = "cheats"
+id = "slus-01051.cheats"

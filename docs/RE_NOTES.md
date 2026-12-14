@@ -120,10 +120,52 @@ Execução sem janela por 5.400 frames (90 s), capturando a cada 300:
 - Troca em execução (menu Ctrl+L / F10, ou `disc_select n=2` no servidor de
   debug) com o jogo na abertura: a bandeja abre e fecha, e o jogo continua até
   o título lendo o disco novo.
-- Trocar antes do jogo iniciar (ainda na BIOS) trava o boot com a tela
-  desligada. Não acontece no uso normal.
+- Trocar antes do jogo iniciar (ainda na BIOS) travava o boot com a tela
+  desligada. Causa: a tampa abre enquanto a OpenBIOS lê o disco (quadros
+  ~0-193: Init, SetLoc 00:02:16, SYSTEM.CNF, EXE). O `initCDRom`/a leitura
+  falham e a BIOS chama `fatal()` e para. A BIOS da Sony faz o mesmo: não é
+  bug de emulação, e o `game.toml` não muda isso.
+- Correção no fork `Cho1409/psxrecomp` (branch `koudelka/preboot-disc-change`,
+  submódulo aponta para ele): `psx_disc_tray` ganhou um gancho de boot. Antes da
+  entrada do jogo, a troca não abre a tampa: o runtime grava o disco escolhido e
+  reinicia com ele (o mesmo caminho do "Restart game"). Depois que o jogo
+  começa, a troca segue igual. Testado: `disc_select n=2` no quadro 0 reinicia e
+  roda a abertura do disco 2; `disc_select n=3` durante o jogo abre e fecha a
+  tampa no mesmo processo.
+- Sem o menu do jogo (modo sem janela), não há reinício e a troca na BIOS
+  continua travando.
 - O pedido de troca da própria história (fim do disco 1) ainda não foi testado:
   precisa de um save perto do fim do disco.
+
+## Cheats
+
+- Motor em `src/cheats.c`, plugin `slus-01051.cheats` (pacote em
+  `mods/preloaded/packages/`, ligado por padrão). Lê o `cheats.txt` ao lado do
+  exe quando o plano de mods ativa (início do jogo) e aplica a cada VBlank, só
+  depois de `psx_mod_game_started()`. Tipos: 80 (16 bits), 30 (8 bits),
+  D0-D3 / E0-E3 (condição na linha seguinte). Outros tipos são ignorados e
+  contados na linha `koudelka cheats:` do stdout.
+- Escrever em código não adianta: o jogo roda C recompilado, não as palavras da
+  RAM (`psx_mod_write_code_word` marca a página, mas funções chamadas por `jal`
+  direto continuam nativas). Os cheats de código desta versão são "store vira
+  NOP" (`2400` na metade alta). Equivalente: o endereço efetivo do store é
+  desviado para uma área privada (`psx_mod_register_memory_address_plugin`), com
+  os stores em `[recompiler] mod_instruction_sites`:
+  - `0x8008AFB4` `sb v1, 0x8C(a0)` (Infinite Items and Ammo, `8008AFB6 2400`).
+    Testado: com o cheat, o tiro da SA Pistol na primeira batalha não desconta
+    (`0x801D9610` fica 5; sem o cheat vai a 4).
+  - `0x800621CC` `sw v0, 0x1C4(a1)` (Stop Timer, `800621CE 2400`). Não executou
+    até a primeira batalha, então o efeito ainda não foi visto.
+- Infinite Bonus Points (`D00B6D4A` + `800DCEEA`/`800DCF0A`) troca desvios no
+  overlay FIELD: sem equivalente, fica fora da lista padrão.
+- Endereços de RAM conferidos na primeira batalha: HP da primeira personagem em `0x801D13C8`
+  (169/169 sem cheat, 9999 com), nível em `0x801D142F` (99 com cheat).
+  `0x800A4540` (Reset Timer) é um contador de quadros escrito em `0x80019210`.
+  Os outros endereços vêm da lista consolidada (GameHacking / CodeTwink) sem
+  teste individual.
+- O launcher grava a lista consolidada (todos desligados) quando não existe
+  `cheats.txt`, e ligar um cheat desliga os que escrevem o mesmo endereço (ex.:
+  No Random Battles x Constant Random Battles).
 
 ## Memory card e jogo além da abertura
 
