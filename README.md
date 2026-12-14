@@ -18,7 +18,7 @@ Koudelka PC
 - **Enhanced audio:** high-quality SPU interpolation and a master volume.
 - **Memory cards** in the standard 128 KB format, with automatic backups every time you press Play and one-click restore.
 - **Save states and rewind:** F5 saves the exact moment anywhere, Shift+F5 loads it, F7 opens the slots, and F8 rewinds (turn Rewind on in Saves).
-- **Fast forward:** hold Tab, or press F9 to turn it on and off; 2x to 5x.
+- **Fast forward:** hold Tab, or press F9 to turn it on and off (speed setting 2x to 5x; the real gain depends on the PC).
 - **Keyboard and controller remapping**, with analog dead zone, plus rebindable game hotkeys.
 - **Problem reports:** each session writes `KoudelkaPC_log.txt`, and About > Create report packs the log and diagnostics into a .zip.
 - **Mods:** psxrecomp mod packages can be turned on and off from the launcher.

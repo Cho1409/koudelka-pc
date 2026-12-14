@@ -621,11 +621,17 @@ static int start_game() {
     si.cb = sizeof si;
     // A saída do jogo (stdout/stderr) vai para KoudelkaPC_log.txt; a partida anterior fica em .prev.txt.
     std::error_code ec;
-    fs::remove(P("KoudelkaPC_log.prev.txt"), ec);
-    fs::rename(P("KoudelkaPC_log.txt"), P("KoudelkaPC_log.prev.txt"), ec);
+    bool rotated = true;
+    if (fs::exists(P("KoudelkaPC_log.txt"))) {
+        fs::remove(P("KoudelkaPC_log.prev.txt"), ec);
+        fs::rename(P("KoudelkaPC_log.txt"), P("KoudelkaPC_log.prev.txt"), ec);
+        rotated = !ec;
+    }
     SECURITY_ATTRIBUTES sa{sizeof sa, nullptr, TRUE};
-    HANDLE log = CreateFileW(P("KoudelkaPC_log.txt").wstring().c_str(), GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE,
-                             &sa, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+    // Se não deu para girar o log, acrescenta ao fim em vez de apagar a partida anterior.
+    HANDLE log = CreateFileW(P("KoudelkaPC_log.txt").wstring().c_str(), rotated ? GENERIC_WRITE : FILE_APPEND_DATA,
+                             FILE_SHARE_READ | FILE_SHARE_WRITE, &sa, rotated ? CREATE_ALWAYS : OPEN_ALWAYS,
+                             FILE_ATTRIBUTE_NORMAL, nullptr);
     const bool redirect = log != INVALID_HANDLE_VALUE;
     if (redirect) {
         si.dwFlags |= STARTF_USESTDHANDLES;
@@ -667,6 +673,11 @@ static void handle_capture(const SDL_Event& e) {
             k == SDLK_LGUI || k == SDLK_RGUI)
             return;  // espera a tecla de verdade
         const char* n = SDL_GetKeyName(k);
+        if (n && !strcmp(n, ",")) {  // o runtime usa a vírgula para separar teclas no [KeyMap]
+            status(T("The comma key cannot be used as a hotkey."));
+            g_cap = CAP_NONE;
+            return;
+        }
         if (n && *n) {
             std::string v;
             if (e.key.mod & SDL_KMOD_CTRL) v += "Ctrl+";
@@ -827,7 +838,11 @@ static void import_card_popup() {
                     fs::path dst = P("saves") / n;
                     std::error_code ec;
                     fs::create_directories(P("saves"), ec);
-                    if (fs::exists(dst)) backup_card(dst);
+                    if (fs::exists(dst) && backup_card(dst).empty()) {
+                        status(T("Backup failed."));  // sem backup, não substitui o cartão
+                        ImGui::CloseCurrentPopup();
+                        break;
+                    }
                     // Cartões com cabeçalho (.gme etc.): copia só os últimos 128 KB.
                     std::ifstream f(fs::u8path(g_import_src), std::ios::binary);
                     std::vector<char> d((std::istreambuf_iterator<char>(f)), {});
@@ -910,9 +925,12 @@ static void states_section() {
         ImGui::TextColored(MUTED, "%s", T("This cannot be undone. Memory card saves are not affected."));
         if (ImGui::Button(T("Delete"), ImVec2(140, 0))) {
             std::error_code ec;
-            fs::remove(del, ec);
-            fs::path thumb = del;  // miniatura e quadro em alta do mesmo slot, se houver
-            for (const char* ext : {".thumb", ".hdres"}) { thumb.replace_extension(ext); fs::remove(thumb, ec); }
+            if (fs::remove(del, ec) && !ec) {
+                fs::path thumb = del;  // miniatura e quadro em alta do mesmo slot, se houver
+                for (const char* ext : {".thumb", ".hdres"}) { thumb.replace_extension(ext); fs::remove(thumb, ec); }
+            } else {
+                status(T("Could not delete the save state."));
+            }
             del.clear();
             scan_states();
             ImGui::CloseCurrentPopup();
@@ -1179,7 +1197,7 @@ static void page_controls() {
             if (ImGui::IsItemClicked(ImGuiMouseButton_Right)) hotkey_set(h, "");
             ImGui::TableNextColumn();
             std::string clash = v.empty() ? "" : key_conflict(v);
-            if (!clash.empty()) ImGui::TextColored(BADC, "%s", TF("also %s", clash.c_str()).c_str());
+            if (!clash.empty()) ImGui::TextColored(BADC, "%s", TF("also used by %s", clash.c_str()).c_str());
             else if (def) ImGui::TextColored(MUTED, "%s", T("default"));
             ImGui::PopID();
         }
@@ -1309,21 +1327,27 @@ static fs::path make_report() {
     fs::path reports = P("reports");
     fs::path stage = reports / (std::string("KoudelkaPC_report_") + stamp);
     fs::create_directories(stage, ec);
+    int failed = 0;
     for (const char* f : {"KoudelkaPC_log.txt", "KoudelkaPC_log.prev.txt", "psx_last_run_report.json", "psx_crash.txt",
                           "psx_freeze_heartbeat.json", "settings.toml", "launcher.ini", "setup/install.log"})
-        if (fs::exists(P(f))) fs::copy_file(P(f), stage / fs::u8path(f).filename(), fs::copy_options::overwrite_existing, ec);
+        if (fs::exists(P(f)) && !fs::copy_file(P(f), stage / fs::u8path(f).filename(), fs::copy_options::overwrite_existing, ec))
+            ++failed;
     fs::path newest;
     if (fs::is_directory(P("saves/diagnostics"), ec))
         for (const auto& e : fs::directory_iterator(P("saves/diagnostics"), ec))
             if (e.is_directory() && e.path().filename() > newest.filename()) newest = e.path();
-    if (!newest.empty()) fs::copy(newest, stage / newest.filename(), fs::copy_options::recursive, ec);
+    if (!newest.empty()) {
+        fs::copy(newest, stage / newest.filename(), fs::copy_options::recursive, ec);
+        if (ec) ++failed;
+    }
+    if (failed) status(TF("%d file(s) could not be copied into the report.", failed));
     // tar.exe do Windows 10/11 grava .zip com -a.
     wchar_t sys[MAX_PATH];
-    GetSystemDirectoryW(sys, MAX_PATH);
-    fs::path tar = fs::path(sys) / L"tar.exe";
+    UINT sl = GetSystemDirectoryW(sys, MAX_PATH);
+    fs::path tar = sl && sl < MAX_PATH ? fs::path(sys) / L"tar.exe" : fs::path();
     fs::path zip = stage;
     zip += ".zip";
-    if (fs::exists(tar)) {
+    if (!tar.empty() && fs::exists(tar)) {
         std::wstring cmd = L"\"" + tar.wstring() + L"\" -a -c -f \"" + zip.wstring() + L"\" -C \"" + stage.wstring() + L"\" .";
         std::vector<wchar_t> buf(cmd.begin(), cmd.end());
         buf.push_back(0);
@@ -1331,9 +1355,9 @@ static fs::path make_report() {
         si.cb = sizeof si;
         PROCESS_INFORMATION pi{};
         if (CreateProcessW(tar.wstring().c_str(), buf.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW, nullptr, nullptr, &si, &pi)) {
-            WaitForSingleObject(pi.hProcess, 60000);
             DWORD code = 1;
-            GetExitCodeProcess(pi.hProcess, &code);
+            if (WaitForSingleObject(pi.hProcess, 60000) == WAIT_OBJECT_0) GetExitCodeProcess(pi.hProcess, &code);
+            else TerminateProcess(pi.hProcess, 1);  // tar travou: fica a pasta
             CloseHandle(pi.hProcess);
             CloseHandle(pi.hThread);
             if (code == 0 && fs::exists(zip)) { fs::remove_all(stage, ec); return zip; }
@@ -1410,14 +1434,16 @@ static void page_about() {
     para(T("If the game crashes or misbehaves, create a report and attach it to an issue on GitHub. It holds the log of "
            "the last session, your settings and memory cards; never the game disc or BIOS."), MUTED);
     if (ImGui::Button(T("Create report"))) {
+        g_status.clear();
         fs::path r = make_report();
-        status(TF("Report saved to reports/%s", r.filename().u8string().c_str()));
+        if (g_status.empty()) status(TF("Report saved to reports/%s", r.filename().u8string().c_str()));
         open_folder(P("reports"));
     }
     ImGui::SameLine();
     if (ImGui::Button(T("Open game log"))) {
-        if (fs::exists(P("KoudelkaPC_log.txt"))) ShellExecuteW(nullptr, L"open", P("KoudelkaPC_log.txt").wstring().c_str(), nullptr, nullptr, SW_SHOWNORMAL);
-        else status(T("No log yet. It is written the next time you play."));
+        if (!fs::exists(P("KoudelkaPC_log.txt"))) status(T("No log yet. It is written the next time you play."));
+        else if ((INT_PTR)ShellExecuteW(nullptr, L"open", P("KoudelkaPC_log.txt").wstring().c_str(), nullptr, nullptr, SW_SHOWNORMAL) <= 32)
+            open_folder(g_dir);
     }
 
     section("Credits");
