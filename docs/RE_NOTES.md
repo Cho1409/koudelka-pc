@@ -209,19 +209,20 @@ Execução sem janela por 5.400 frames (90 s), capturando a cada 300:
   batalha sai `win_d<disco>_hp_<HP>` ou `lose_d<disco>_hp_<HP>`, com o HP máximo do
   inimigo mais forte. As unidades de batalha começam com o ponteiro `0x80017ADC`
   (HP atual/máximo em +0x14/+0x16); as dos inimigos ficam no heap abaixo de
-  `0x801CD000` e são lidas duas vezes por segundo durante a luta. A lista liga o HP
-  de cada chefe (valores do LP do lparchive): Giant Plant 1500, Seekers 1200, Mummy
-  Bride 1225, Doppelgangers 961, Mad Fly 3025, Dark Young 2916, Thief 2116, Chimera
-  4225, Gug 5329, Scapegoat 9216, Apostle 8281, Patrick's Vine 10201, Elaine (casulo,
-  duas lutas) 11811 e a forma final 22801. Vencer a forma final dá o final bom;
-  perder dá o final canônico (a história segue, sem GAMEEND), então
-  `lose_d4_hp_22801` é a conquista perdível. Testado: uma batalha aleatória no
-  disco 4 saiu com HP 6889, o valor da RAM. Vitória é detectada pela EXP do grupo:
-  matar inimigos zerando o HP pela RAM não dá EXP e conta como derrota.
+  `0x801CD000` e são lidas duas vezes por segundo durante a luta. Vitória: a EXP do
+  grupo subiu ou nenhum inimigo tinha HP na última leitura (lutas com chefe não dão
+  EXP). Medido no jogo (USA): Elaine casulo 11664, forma final 22201, uma batalha
+  aleatória do disco 4 6889. Os outros chefes usam o HP do LP do lparchive (Giant
+  Plant 1500, Seekers 1200, Mummy Bride 1225, Doppelgangers 961, Mad Fly 3025, Dark
+  Young 2916, Thief 2116, Chimera 4225, Gug 5329, Scapegoat 9216, Apostle 8281,
+  Patrick's Vine 10201), ainda sem conferir: os da Elaine no LP (11811/22801) não
+  batem com a versão USA.
+- Finais: vídeo `SC19` depois de vencer a forma final da Elaine (final bom) e
+  `SC20` depois de perder (final canônico); `SC18` toca antes, nos dois. Conferido
+  pelo Adso jogando as duas partidas a partir do save público.
 - Save público (GameFAQs, DexDrive `.gme`: cartão bruto depois de 3904 bytes de
   cabeçalho), disco 4: ao carregar, saem na hora (como earlier) primeira vitória,
   discos 2 a 4 e níveis 20 e 40. Detecção do load e endereços do grupo conferidos.
-  Partida do Adso desse save até o final canônico: vídeos `SC18` e `SC20`.
 - Título no disco 4: START abre NEW GAME/CONTINUE; X sozinho começa um jogo novo.
   No campo, o nome da sala bloqueia o andar até apertar X.
 - Ferramentas: `tools/debug/ram.py` (dump/peek/diff da RAM), `drive.py` (botões e

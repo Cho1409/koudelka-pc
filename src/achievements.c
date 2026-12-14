@@ -19,7 +19,8 @@
  *
  * Plain events too: "movie_<NAME>" when a movie plays, and "win_d<disc>_hp_<N>"
  * or "lose_d<disc>_hp_<N>" when a battle ends (N = max HP of the strongest
- * enemy), which is how the list recognizes bosses and the two endings.
+ * enemy), which is how the list recognizes bosses. The endings are movies:
+ * SC19 after beating Elaine, SC20 after losing to her.
  *
  * Test without the launcher: set RL_ACH_TEST to the list file
  * (docs/achievements/koudelka.json); unlocks are written to the console and to
@@ -114,6 +115,7 @@ static uint32_t s_movie_sectors[KA_MOVIES];
 static uint32_t s_movie_sent[(KA_MOVIES + 31) / 32];
 static uint32_t s_seek_lba;
 static uint32_t s_enemy_max_hp; /* strongest enemy seen in this battle */
+static int s_enemies_alive;     /* enemies with HP left at the last look */
 static int s_battle_frames;
 static int s_seek_frames;
 
@@ -308,15 +310,18 @@ static void ka_check_movie(void)
 
 /* ---- Battles ---------------------------------------------------------- */
 
-/* Strongest enemy (by max HP) currently on the heap. */
+/* Strongest enemy (by max HP) on the heap, and how many still have HP. */
 static void ka_scan_enemies(void)
 {
+    int alive = 0;
     for (uint32_t a = KA_HEAP_BEGIN; a < KA_HEAP_END; a += 4) {
         if (psx_mod_read_word(a) != KA_UNIT_TAG) continue;
         const uint32_t hp = psx_mod_read_half(a + 0x14), max = psx_mod_read_half(a + 0x16);
         if (max == 0 || hp > max) continue;
         if (max > s_enemy_max_hp) s_enemy_max_hp = max;
+        if (hp > 0) ++alive;
     }
+    s_enemies_alive = alive;
 }
 
 /* Bosses have no flag of their own: a battle ends with "win_d<disc>_hp_<max HP>"
@@ -351,12 +356,15 @@ static void ka_update_module(void)
         s_in_battle = 1;
         s_battle_exp = ka_party_exp();
         s_enemy_max_hp = 0;
+        s_enemies_alive = 0;
         s_battle_frames = 0;
     } else if (was == KA_MOD_BATTLE && s_in_battle) {
         s_in_battle = 0;
-        /* Won: the party got experience. A lost battle ends in GAMEEND, or in
-         * the story when it is the last one. */
-        const int won = id != KA_MOD_GAMEEND && ka_party_exp() > s_battle_exp;
+        /* Won: the party got experience, or no enemy had HP left at the last
+         * look (boss battles give no experience). A lost battle ends in
+         * GAMEEND, or in the story when it is the last one. */
+        const int won = id != KA_MOD_GAMEEND &&
+                        (ka_party_exp() > s_battle_exp || (s_enemy_max_hp > 0 && s_enemies_alive == 0));
         if (won) {
             ++s_battles_won;
             ka_stats_save();

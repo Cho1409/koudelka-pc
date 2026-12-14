@@ -27,8 +27,8 @@
     {"id": 19, "title": "Sins Carried", "description": "Defeat the Scapegoat", "points": 10, "type": "progression", "event": "win_d3_hp_9216"},
     {"id": 20, "title": "False Prophet", "description": "Defeat the Apostle", "points": 10, "type": "progression", "event": "win_d3_hp_8281"},
     {"id": 21, "title": "Uprooted", "description": "Defeat Patrick's Vine", "points": 10, "type": "progression", "event": "win_d4_hp_10201"},
-    {"id": 22, "title": "Chrysalis", "description": "Defeat Elaine on the tower stairs", "points": 25, "type": "progression", "event": "win_d4_hp_11811"},
-    {"id": 23, "title": "Dawn over Nemeton", "description": "Defeat Elaine's final form and see the ending", "points": 50, "type": "win", "event": "win_d4_hp_22801"},
-    {"id": 24, "title": "As It Was Written", "description": "Fall to Elaine's final form and see the other ending", "points": 25, "type": "missable", "event": "lose_d4_hp_22801"}
+    {"id": 22, "title": "Chrysalis", "description": "Defeat Elaine on the tower stairs", "points": 25, "type": "progression", "event": "win_d4_hp_11664"},
+    {"id": 23, "title": "Dawn over Nemeton", "description": "Defeat Elaine's final form and see the good ending", "points": 50, "type": "win", "event": "movie_SC19"},
+    {"id": 24, "title": "As It Was Written", "description": "Fall to Elaine's final form and see the canonical ending", "points": 25, "type": "missable", "event": "movie_SC20"}
   ]
 }
