@@ -47,15 +47,27 @@ inicia o jogo com `--no-launcher --disc <disco>`. Páginas:
 |---|---|---|
 | Início | Jogar, resumo do disco, saves e resolução | — |
 | Discos | Disco de início (1 a 4), arquivos encontrados | `launcher.ini` |
-| Saves | Lista os saves dos memory cards, backup e restauração (backup automático ao jogar) | `saves/*.mcd`, `saves/backups/` |
+| Saves | Lista os saves dos memory cards, backup, restauração e importação (.mcr/.mcd/.gme/.vmp...); lista e apaga save states; liga o rewind | `saves/*.mcd`, `saves/backups/`, `saves/<bios>/state_*.pst`, `settings.toml` `[video] rewind*` |
 | Gráficos | Renderizador, janela, VSync, resolução interna, PGXP, filtros, CRT | `settings.toml` `[video]` |
 | Som | Volume e áudio aprimorado (SPU HQ) | `settings.toml` `[audio]` |
-| Controles | Teclado e controle, com captura de tecla/botão; zona morta | `keybinds.ini`, `input.ini` |
+| Controles | Teclado e controle, com captura de tecla/botão; zona morta; atalhos do jogo; velocidade e modo do avanço rápido | `keybinds.ini`, `input.ini`, `config.ini` `[KeyMap]`, `settings.toml` `[hotkeys]` |
 | Cheats | Códigos GameShark da versão americana, aplicados pelo jogo | `cheats.txt` |
 | Mods | Liga e desliga os pacotes de `mods/bundled` e `mods/installed` | `mods/state.toml` |
-| Sobre | Projeto livre feito no tempo livre, links do GitHub, versões, pastas e créditos | — |
+| Sobre | Projeto livre feito no tempo livre, links do GitHub, versões, pastas, relatório de problema (.zip em `reports/`) e créditos | — |
 
-Opções em "Padrão do jogo" não são gravadas. Build e montagem:
+Opções em "Padrão do jogo" não são gravadas.
+
+Funções que vêm do runtime do psxrecomp (só expostas pelo launcher): save states
+(F5 salva, Shift+F5 carrega, F7 abre os slots; arquivos em `saves/<bios>/`),
+rewind (F8, desligado por padrão: `[video] rewind = true`), avanço rápido (Tab
+segurando, F9 alterna; `[hotkeys] fast_forward_speed` 1 a 5 e `fast_forward_mode`
+`hold`/`toggle`) e FPS na tela (F). As teclas vêm de `config.ini` `[KeyMap]`
+(`QuickSave`, `QuickLoad`, `SaveStateMenu`, `Rewind`, `Turbo`, `TurboToggle`,
+`OpenLauncher`, `Fullscreen`, `DisplayPerf`, `Scanlines`, `VolumeUp`, `VolumeDown`;
+valor `None` desliga). O launcher redireciona stdout/stderr do jogo para
+`KoudelkaPC_log.txt` e guarda só as 10 sessões mais novas de `saves/diagnostics`.
+
+Build e montagem:
 
 ```powershell
 cmake -S tools/launcher -B build/launcher -G Ninja -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ -DCMAKE_BUILD_TYPE=Release "-DCMAKE_PREFIX_PATH=$env:PSXRECOMP_TOOLCHAIN_DIR\deps"

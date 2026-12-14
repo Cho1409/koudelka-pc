@@ -17,7 +17,10 @@ Koudelka PC
 - **Image options:** texture and FMV filters, dithering control, CRT filter and scanlines. The pre-rendered backgrounds stay in their original 4:3.
 - **Enhanced audio:** high-quality SPU interpolation and a master volume.
 - **Memory cards** in the standard 128 KB format, with automatic backups every time you press Play and one-click restore.
-- **Keyboard and controller remapping**, with analog dead zone.
+- **Save states and rewind:** F5 saves the exact moment anywhere, Shift+F5 loads it, F7 opens the slots, and F8 rewinds (turn Rewind on in Saves).
+- **Fast forward:** hold Tab, or press F9 to turn it on and off (speed setting 2x to 5x; the real gain depends on the PC).
+- **Keyboard and controller remapping**, with analog dead zone, plus rebindable game hotkeys.
+- **Problem reports:** each session writes `KoudelkaPC_log.txt`, and About > Create report packs the log and diagnostics into a .zip.
 - **Mods:** psxrecomp mod packages can be turned on and off from the launcher.
 - **Launcher in five languages:** English, Brazilian Portuguese, Japanese, Russian and Simplified Chinese.
 
@@ -65,7 +68,10 @@ Everything stays in the game folder.
 |---|---|
 | `saves\card1.mcd`, `card2.mcd` | Memory cards (the game saves only in rooms marked **[S]**) |
 | `saves\backups\` | Automatic card backups (the 20 most recent per card) |
-| `settings.toml` | Graphics and sound |
+| `saves\<bios>\state_*.pst` | Save states (tied to the build: keep your real progress on the memory card) |
+| `settings.toml` | Graphics, sound, rewind and fast-forward speed |
+| `config.ini` | Game hotkeys (`[KeyMap]`) |
+| `KoudelkaPC_log.txt` | Log of the last session (`.prev.txt` is the one before) |
 | `keybinds.ini`, `input.ini` | Keyboard and controller |
 | `launcher.ini` | Boot disc, language and launcher options |
 | `mods\` | Mod packages and their state |
@@ -76,13 +82,13 @@ Everything stays in the game folder.
 |---|---|
 | Home | Play, with a summary of the boot disc, memory cards and resolution |
 | Discs | Boot disc and disc status |
-| Saves | Memory card contents, backups and restore |
+| Saves | Memory card contents, backups, restore and import; save states and rewind |
 | Graphics | Renderer, window, internal resolution, filters, presets |
 | Sound | Volume and enhanced audio |
-| Controls | Keyboard and controller remapping |
+| Controls | Keyboard and controller remapping, game hotkeys, fast forward |
 | Cheats | GameShark / Action Replay codes for the US version, applied in game |
 | Mods | Mod packages |
-| About | The project, versions, folders and credits |
+| About | The project, versions, folders, problem report and credits |
 
 The language selector is at the bottom of the sidebar.
 
@@ -96,7 +102,7 @@ The language selector is at the bottom of the sidebar.
 
 ## Reporting problems
 
-Open an [issue](https://github.com/Cho1409/koudelka-pc/issues) with what happened, the disc you were on and, for installation problems, `setup\install.log`. Please do not attach game files, disc images or memory cards with copyrighted content.
+Open an [issue](https://github.com/Cho1409/koudelka-pc/issues) with what happened and the disc you were on. In the launcher, **About > Create report** makes a .zip in `reports\` with the game log, settings, memory cards and the last diagnostics session (never the disc or BIOS); attach it. For installation problems, attach `setup\install.log`. Please do not attach game files, disc images or memory cards with copyrighted content.
 
 ## Building it yourself
 

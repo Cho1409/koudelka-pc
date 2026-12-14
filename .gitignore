@@ -76,3 +76,7 @@ Koudelka_Art/
 launcher.ini
 cheats.txt
 *.ini.orig
+
+# Saídas do launcher na pasta do jogo
+reports/
+KoudelkaPC_log*.txt
