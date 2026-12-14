@@ -120,8 +120,20 @@ Execução sem janela por 5.400 frames (90 s), capturando a cada 300:
 - Troca em execução (menu Ctrl+L / F10, ou `disc_select n=2` no servidor de
   debug) com o jogo na abertura: a bandeja abre e fecha, e o jogo continua até
   o título lendo o disco novo.
-- Trocar antes do jogo iniciar (ainda na BIOS) trava o boot com a tela
-  desligada. Não acontece no uso normal.
+- Trocar antes do jogo iniciar (ainda na BIOS) travava o boot com a tela
+  desligada. Causa: a tampa abre enquanto a OpenBIOS lê o disco (quadros
+  ~0-193: Init, SetLoc 00:02:16, SYSTEM.CNF, EXE). O `initCDRom`/a leitura
+  falham e a BIOS chama `fatal()` e para. A BIOS da Sony faz o mesmo: não é
+  bug de emulação, e o `game.toml` não muda isso.
+- Correção no fork `Cho1409/psxrecomp` (branch `koudelka/preboot-disc-change`,
+  submódulo aponta para ele): `psx_disc_tray` ganhou um gancho de boot. Antes da
+  entrada do jogo, a troca não abre a tampa: o runtime grava o disco escolhido e
+  reinicia com ele (o mesmo caminho do "Restart game"). Depois que o jogo
+  começa, a troca segue igual. Testado: `disc_select n=2` no quadro 0 reinicia e
+  roda a abertura do disco 2; `disc_select n=3` durante o jogo abre e fecha a
+  tampa no mesmo processo.
+- Sem o menu do jogo (modo sem janela), não há reinício e a troca na BIOS
+  continua travando.
 - O pedido de troca da própria história (fim do disco 1) ainda não foi testado:
   precisa de um save perto do fim do disco.
 

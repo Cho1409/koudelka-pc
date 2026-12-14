@@ -91,7 +91,7 @@ The language selector is at the bottom of the sidebar.
 ## Known issues
 
 - Cheats are saved but not applied to the game yet: that needs a memory mod.
-- Swapping discs while the BIOS logo is still on screen hangs the boot. Swap after the game has started.
+- Swapping discs before the game has started (BIOS screen) restarts the game with the chosen disc instead of opening the lid, because the console BIOS stops on a lid opening while it reads the disc.
 - Windows SmartScreen may warn about the unsigned launcher. Choose "More info" and "Run anyway".
 
 ## Reporting problems
