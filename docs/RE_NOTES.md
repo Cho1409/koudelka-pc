@@ -167,6 +167,53 @@ Execução sem janela por 5.400 frames (90 s), capturando a cada 300:
   `cheats.txt`, e ligar um cheat desliga os que escrevem o mesmo endereço (ex.:
   No Random Battles x Constant Random Battles).
 
+## Conquistas (Recomp Achievements)
+
+- Biblioteca: submódulo `third_party/RecompAchievements` (C, licença livre para jogos),
+  ligada pelo `CMakeLists.txt` e por `link_libraries` no `title.toml`. Plugin em
+  `src/achievements.c` (pacote `slus-01051.achievements`, ligado por padrão). Fora do
+  RecompLauncher (sem `RL_SESSION`) as chamadas não fazem nada.
+- A lista (títulos, pontos, ícones) fica no site do RecompLauncher; o rascunho que
+  mandamos é `docs/achievements/koudelka.json` (fonte `events`). Teste sem launcher:
+  `RL_ACH_TEST=docs\achievements\koudelka.json` (+ `RL_ACH_TEST_LOG=<arquivo>`); o
+  `tools\test.ps1 -Game` confere que `new_game` desbloqueia.
+- Eventos: `new_game`, `first_battle_won`, `reach_disc_2..4`, `level_20`, `level_40`,
+  `battles_won_100`, `battles_won_300` e `movie_<nome>` para cada vídeo de `MOVIE/`
+  (ex.: `movie_SC01`, `movie_ENDING`). A lista decide quais vídeos valem conquista,
+  então dá para corrigir sem recompilar.
+- Cada conquista é um predicado na RAM: verdadeiro depois de visto falso desde o
+  último load vira `rl_ach_event`; verdadeiro já no primeiro olhar vira
+  `rl_ach_event_earlier` (o save já tinha). Cheats ligados, save state e rewind
+  deixam a sessão Casual.
+- Endereços conferidos (disco 1, jogo novo até a primeira batalha):
+  - Módulo ativo: palavra em `0x800B6DF0` (4 FIELD, 5 BATTLE, 6 MOVIE, 8 GAMEEND).
+    Derrota leva ao módulo 8 (tela GAME OVER).
+  - Vitória: o módulo sai de 5 e a XP do grupo subiu. XP em `0x801CE114`
+    (James), `0x801CFB0C` (Edward), `0x801D1504` (Koudelka); nível em
+    `0x801CE03F`, `0x801CFA37`, `0x801D142F`. As batalhas vencidas são contadas por
+    nós em `achievements_stats.txt` ao lado do exe (o jogo não guarda).
+  - Estrutura de unidade: o bloco de status começa com o ponteiro `0x80017ADC`; HP
+    atual/máximo em +0x14/+0x16. O inimigo da primeira batalha ficou em
+    `0x80171C8C` (alocado no heap; procure pelo ponteiro).
+  - Tempo de jogo em quadros: `0x800A4540` (conta desde a entrada do jogo, inclusive
+    no título). Um salto indica load do memory card (ainda não testado com save).
+  - Flags de história: bloco a partir de `0x801D93F0`, todo zero no jogo novo; a
+    primeira batalha liga o bit 5 de `0x801D9400`. O jogo novo é detectado por esse
+    bloco zerado no FIELD.
+  - Último seek do CD (CdlLOC em BCD): `0x800B2E18`. Durante um vídeo ele fica no
+    início do arquivo, e o plugin compara com a extensão do arquivo no disco montado
+    (`psx_mod_disc_file_extent`). Testado: `movie_SC01` depois do NEW GAME.
+  - Tabela de arquivos do disco carregada (`DISKNOn.BIN`): string
+    `KoudelkaDiscNoN` em `0x801CB3A0` (heap; ainda não usada).
+- Pendente: chefes e finais. Os finais devem ser `SC19`, `SC20`/`SC20_0` e
+  `ENDING` no disco 4 (créditos), mas falta ver qual é qual. Os chefes devem sair
+  das flags de história ou dos vídeos depois de cada luta; precisa de saves
+  avançados para conferir. Também falta conferir os endereços do grupo depois de um
+  load e no disco 2.
+- Ferramentas: `tools/debug/ram.py` (dump/peek/diff da RAM), `drive.py` (botões e
+  módulo pelo servidor de debug), `xref.py` (disassembly e referências num dump).
+  O exe de debug roda sem janela com `--hidden-window`.
+
 ## Memory card e jogo além da abertura
 
 - Cartões em `card1.mcd`/`card2.mcd` (128 KB, formato padrão) na pasta do

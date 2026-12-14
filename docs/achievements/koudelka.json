@@ -1,0 +1,19 @@
+{
+  "format": 1,
+  "game": "koudelka-pc",
+  "source": "events",
+  "console": "psx",
+  "copies": ["SLUS-01051"],
+  "versions": ">=0.2.0",
+  "achievements": [
+    {"id": 1, "title": "Arrival at Nemeton", "description": "Start a new game", "points": 5, "type": "progression", "event": "new_game"},
+    {"id": 2, "title": "First Blood", "description": "Win your first battle", "points": 5, "type": "progression", "event": "first_battle_won"},
+    {"id": 3, "title": "Deeper into the Monastery", "description": "Reach the second disc", "points": 10, "type": "progression", "event": "reach_disc_2"},
+    {"id": 4, "title": "No Way Back", "description": "Reach the third disc", "points": 10, "type": "progression", "event": "reach_disc_3"},
+    {"id": 5, "title": "The Last Night", "description": "Reach the fourth disc", "points": 10, "type": "progression", "event": "reach_disc_4"},
+    {"id": 6, "title": "Seasoned", "description": "Raise a character to level 20", "points": 10, "bonus": true, "event": "level_20"},
+    {"id": 7, "title": "Hardened", "description": "Raise a character to level 40", "points": 25, "bonus": true, "event": "level_40"},
+    {"id": 8, "title": "Veteran", "description": "Win 100 battles", "points": 10, "bonus": true, "event": "battles_won_100"},
+    {"id": 9, "title": "Monster Hunter", "description": "Win 300 battles", "points": 25, "bonus": true, "event": "battles_won_300"}
+  ]
+}

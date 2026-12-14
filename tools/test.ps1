@@ -122,9 +122,20 @@ if ($Game) {
                   "--capture-out", "`"$run\frames`"", "--capture-every", "600", "--exit-at-frame", "$Frames",
                   "--input-script", "`"$run\input.txt`"", "--capture-wav", "`"$run\audio.wav`"",
                   "--memcard-dir", "`"$run\memcards`"")
-        $p = Start-Process -FilePath $gameExe -ArgumentList $gargs -WorkingDirectory (Split-Path $gameExe) `
-            -RedirectStandardError "$run\stderr.log" -RedirectStandardOutput "$run\stdout.log" -Wait -PassThru -WindowStyle Hidden
+        # Recomp Achievements Test Mode: the draft list, unlocks go to achievements.log.
+        $env:RL_ACH_TEST = Join-Path $Root "docs\achievements\koudelka.json"
+        $env:RL_ACH_TEST_LOG = Join-Path $run "achievements.log"
+        try {
+            $p = Start-Process -FilePath $gameExe -ArgumentList $gargs -WorkingDirectory (Split-Path $gameExe) `
+                -RedirectStandardError "$run\stderr.log" -RedirectStandardOutput "$run\stdout.log" -Wait -PassThru -WindowStyle Hidden
+        } finally { Remove-Item Env:RL_ACH_TEST, Env:RL_ACH_TEST_LOG -ErrorAction SilentlyContinue }
         if ($p.ExitCode -ne 0) { Get-Content "$run\stderr.log" -Tail 20 | Write-Host; throw "game exit $($p.ExitCode)" }
+
+        $ach = Join-Path $run "achievements.log"
+        if (-not (Test-Path $ach) -or -not (Select-String -Quiet -Path $ach -Pattern 'from event "new_game"')) {
+            throw "achievements: no new_game unlock in $ach"
+        }
+        Write-Host "  achievements: new_game unlocked (Test Mode)"
 
         $pngs = @(Get-ChildItem "$run\frames" -Recurse -Filter *.png)
         $want = [math]::Floor($Frames / 600) - 1

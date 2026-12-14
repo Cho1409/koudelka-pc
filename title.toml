@@ -3,5 +3,7 @@
 static_overlays = true
 # Ícone do exe (gerado por tools/launcher/make_icon.py).
 icon = "packaging/icon/koudelka.ico"
-# Código próprio do jogo compilado no exe (motor de cheats).
-hook_sources = ["src/cheats.c"]
+# Código próprio do jogo compilado no exe (motor de cheats e conquistas).
+hook_sources = ["src/cheats.c", "src/achievements.c"]
+# Biblioteca do Recomp Achievements (third_party/RecompAchievements, ver CMakeLists.txt).
+link_libraries = ["rl_achievements"]

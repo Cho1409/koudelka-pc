@@ -240,6 +240,9 @@ static void kc_load(void)
     fclose(f);
 }
 
+/* Cheats turned on in cheats.txt at the last activation (achievements.c). */
+int koudelka_cheats_on(void) { return s_cheat_count; }
+
 static uint32_t kc_store_sink(const struct CPUState *cpu, uint32_t pc, uint32_t instruction,
                               uint32_t effective_address)
 {
