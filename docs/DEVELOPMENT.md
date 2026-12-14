@@ -46,7 +46,7 @@ inicia o jogo com `--no-launcher --disc <disco>`. Páginas:
 | Página | O que faz | Arquivo |
 |---|---|---|
 | Início | Jogar, resumo do disco, saves e resolução | — |
-| Discos | Disco de início (1 a 4), arquivos encontrados | `launcher.ini` |
+| Discos | Disco de início (1 a 4); "Escolher pasta dos discos" acha os 4 discos pelo serial (SYSTEM.CNF, qualquer nome, .cue/.chd/.bin, até 2 níveis de subpasta) e grava os caminhos no `discs` do game.toml | `launcher.ini` (`disc_folder`), `KoudelkaPC.game.toml` |
 | Saves | Lista os saves dos memory cards, backup, restauração e importação (.mcr/.mcd/.gme/.vmp...); lista e apaga save states; liga o rewind | `saves/*.mcd`, `saves/backups/`, `saves/<bios>/state_*.pst`, `settings.toml` `[video] rewind*` |
 | Gráficos | Renderizador, janela, VSync, resolução interna, PGXP, filtros, CRT | `settings.toml` `[video]` |
 | Som | Volume e áudio aprimorado (SPU HQ) | `settings.toml` `[audio]` |
@@ -104,6 +104,7 @@ Sem janela: `"Koudelka Launcher.exe" --install <disco1> [disco2 disco3 disco4]`.
 Os fundos são originais, em `packaging/launcher_bg/` (catedral, foyer e pátio góticos enviados pelo Adso, sem arte do jogo; vão no pacote). O ícone do K
 gótico (`packaging/icon/koudelka.ico`, também usado no `KoudelkaPC.exe` via
 `title.toml`) é gerado por `tools/launcher/make_icon.py`.
+`"Koudelka Launcher.exe" --scan-discs <pasta>` imprime no stdout os discos que a página Discos acharia (sai com 0 se achar os 4).
 `"Koudelka Launcher.exe" --shots <pasta>` salva uma captura de cada página sem
 abrir janela.
 

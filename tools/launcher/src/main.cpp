@@ -38,6 +38,7 @@
 #include "store.hpp"
 #include "default_cheats.h"
 #include "install.hpp"
+#include "discscan.hpp"
 #include "lang.hpp"
 #include "tinyfiledialogs.h"
 
@@ -349,6 +350,8 @@ struct Cheat { std::string name, codes; bool on = false; };
 static std::vector<Cheat> g_cheats;
 static std::vector<ModPackage> g_packages;
 static std::vector<std::string> g_discs;
+static std::string g_disc_folder;  // pasta escolhida na página Discos (UTF-8)
+static bool d_discs = false;       // g_discs mudou: regravar a lista do game.toml
 static std::vector<MemoryCard> g_cards;
 
 static void load_opt(Opt& o) {
@@ -557,6 +560,41 @@ static std::string hotkey_label(const char* id) {
 // Botão do controle (keybinds.ini [player1]) que já usa esta tecla, ou "".
 static std::string key_conflict(const std::string& combo);
 
+// Caminho guardado no game.toml: relativo à pasta do jogo quando o disco está
+// dentro dela, senão absoluto; sempre com "/" (a barra invertida é escape em TOML).
+static std::string disc_entry(const fs::path& p) {
+    std::error_code ec;
+    fs::path rel = fs::relative(p, g_dir, ec);
+    if (!ec && !rel.empty() && rel.begin()->string() != "..") return rel.generic_u8string();
+    return p.generic_u8string();
+}
+
+// Procura os 4 discos na pasta (pelo serial, qualquer nome) e os usa. Devolve
+// quantos achou; com verbose, mostra o resultado na barra de status.
+static int use_disc_folder(const std::string& folder_u8, bool verbose) {
+    DiscScan s = scan_disc_folder(fs::u8path(folder_u8));
+    if (s.count > 0) {
+        g_disc_folder = fs::u8path(folder_u8).generic_u8string();  // "/": vai entre aspas no launcher.ini
+        for (int i = (int)g_discs.size(); i < 4; ++i) {
+            char def[64];
+            snprintf(def, sizeof def, "disc/Koudelka (USA) (Disc %d).cue", i + 1);
+            g_discs.push_back(def);
+            d_discs = true;
+        }
+        for (int i = 0; i < 4; ++i) {
+            if (s.found[i].empty()) continue;
+            std::string e = disc_entry(s.found[i]);
+            if (e != g_discs[i]) { g_discs[i] = e; d_discs = true; }
+        }
+    }
+    if (verbose) {
+        std::string m = TF("Found %d of 4 discs in this folder.", s.count);
+        if (s.ignored) m += " " + TF("%d other disc image(s) ignored (another game or region).", s.ignored);
+        status(m);
+    }
+    return s.count;
+}
+
 static void load_all() {
     g_settings_existed = g_settings.load(P("settings.toml"));
     TextDoc gt;
@@ -597,6 +635,17 @@ static void load_all() {
 
     g_discs = read_disc_list(game_toml());
     if (g_discs.empty()) g_discs.push_back("disc/Koudelka (USA) (Disc 1).cue");
+    d_discs = false;
+    g_disc_folder = unquote(g_lini.get("launcher", "disc_folder"));
+    // Discos movidos ou renomeados: procura de novo na pasta escolhida.
+    if (!g_disc_folder.empty()) {
+        bool missing = false;
+        for (const auto& d : g_discs) missing |= !fs::exists(g_dir / fs::u8path(d));
+        if (missing && use_disc_folder(g_disc_folder, false) > 0 && d_discs) {
+            write_disc_list(game_toml(), g_discs);
+            d_discs = false;
+        }
+    }
     g_boot_disc = std::clamp(g_boot_disc, 0, (int)g_discs.size() - 1);
     g_packages = scan_mods(P("mods"));
     load_cheats();
@@ -631,6 +680,8 @@ static bool save_all() {
     g_lini.set("launcher", "boot_disc", std::to_string(g_boot_disc));
     g_lini.set("launcher", "backup_saves", g_backup_on_play ? "true" : "false");
     g_lini.set("launcher", "close_on_play", g_close_on_play ? "true" : "false");
+    if (!g_disc_folder.empty()) g_lini.set("launcher", "disc_folder", quote(g_disc_folder));
+    if (d_discs) { ok &= write_disc_list(game_toml(), g_discs); d_discs = false; }
     g_lini.set("launcher", "language", lang_code(lang_get()));
     ok &= g_lini.save(P("launcher.ini"));
     save_cheats();
@@ -836,6 +887,25 @@ static void page_home() {
 
 static void page_discs() {
     heading("Discs", "Koudelka spans 4 discs. Choose which one the game starts from.");
+    para(T("Choose the folder with your disc images. The launcher finds the 4 discs of the US version by their "
+           "serial, whatever the file names (.cue, .chd or .bin)."), MUTED);
+    if (ImGui::Button(T("Choose disc folder..."))) {
+        const char* r = tinyfd_selectFolderDialog(T("Folder with the Koudelka discs"),
+                                                  g_disc_folder.empty() ? nullptr : g_disc_folder.c_str());
+        if (r && *r) {
+            if (use_disc_folder(r, true) > 0 && !save_all()) status(T("Warning: could not save all settings."));
+        }
+    }
+    if (!g_disc_folder.empty()) {
+        ImGui::SameLine();
+        if (ImGui::Button(T("Scan again"))) {
+            if (use_disc_folder(g_disc_folder, true) > 0 && !save_all()) status(T("Warning: could not save all settings."));
+        }
+        ImGui::SameLine();
+        ImGui::AlignTextToFramePadding();
+        ImGui::TextColored(MUTED, "%s", fs::u8path(g_disc_folder).make_preferred().u8string().c_str());
+    }
+    ImGui::Spacing();
     ImGui::BeginChild("discs", ImVec2(0, 0), ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeY);
     static const char* serials[] = {"SLUS-01051", "SLUS-01100", "SLUS-01101", "SLUS-01102"};
     if (ImGui::BeginTable("t", 4, ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerH)) {
@@ -859,7 +929,9 @@ static void page_discs() {
             bool ok = fs::exists(g_dir / fs::u8path(g_discs[i]));
             ImGui::TextColored(ok ? OKC : BADC, "%s", ok ? T("found") : T("missing"));
             ImGui::SameLine();
-            ImGui::TextColored(MUTED, "%s", g_discs[i].c_str());
+            // Só o nome do arquivo (a pasta já aparece acima); o caminho inteiro na dica.
+            ImGui::TextColored(MUTED, "%s", fs::u8path(g_discs[i]).filename().u8string().c_str());
+            if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", fs::u8path(g_discs[i]).make_preferred().u8string().c_str());
         }
         ImGui::EndTable();
     }
@@ -869,7 +941,8 @@ static void page_discs() {
                              "There is no need to close the game. Starting from another disc is only useful to continue a "
                              "save that is already on it."));
     ImGui::Spacing();
-    if (ImGui::Button(T("Open disc folder"))) open_folder((g_dir / fs::u8path(g_discs[0])).parent_path());
+    if (ImGui::Button(T("Open disc folder")))
+        open_folder(g_disc_folder.empty() ? (g_dir / fs::u8path(g_discs[0])).parent_path() : fs::u8path(g_disc_folder));
 }
 
 // Importa um memory card de outro emulador (.mcr/.mcd/.srm/.gme...) para card1 ou card2.
@@ -1265,68 +1338,95 @@ static void page_controls() {
     help("Hold: the game runs faster while the key is held. Press to turn on and off: each press switches it.");
 }
 
-static bool valid_code(const std::string& codes) {
-    size_t a = 0;
-    while (a < codes.size()) {
-        size_t b = codes.find('\n', a);
-        if (b == std::string::npos) b = codes.size();
-        std::string l = trim(codes.substr(a, b - a));
-        a = b + 1;
-        if (l.empty()) continue;
-        std::string h;
-        for (char c : l) if (!isspace((unsigned char)c)) h += c;
-        if (h.size() != 12) return false;
-        for (char c : h) if (!isxdigit((unsigned char)c)) return false;
-    }
-    return true;
+// Nome curto para a tela, a partir do nome guardado em cheats.txt ("Grupo - Nome").
+// Os da lista padrão têm nome traduzido; um cheat do usuário mostra o próprio nome.
+struct CheatLabel { const char* file; const char* group; const char* name; };
+static const CheatLabel k_cheat_labels[] = {
+    {"Party - Infinite HP and Max HP", "Party", "Infinite HP"},
+    {"Party - Infinite MP and Max MP", "Party", "Infinite MP"},
+    {"Party - All Base Stats 99", "Party", "Maximum stats"},
+    {"Party - All Bonus Stats 99", "Party", "Maximum bonus stats"},
+    {"Party - Level 99", "Party", "Level 99"},
+    {"Party - Max Character EXP", "Party", "Maximum experience"},
+    {"Party - All Weapon EXP 999", "Party", "Maximum weapon skill"},
+    {"Party - All Listed Magic EXP 999", "Party", "Maximum magic skill"},
+    {"Exploration - No Random Battles", "Exploration", "No random battles"},
+    {"Exploration - Constant Random Battles", "Exploration", "Battles at every step"},
+    {"Inventory - Infinite Items and Ammo", "Items", "Infinite items and ammo"},
+    {"Inventory - SA Pistol Shots", "Items", "SA pistol always loaded"},
+    {"Timer - Stop Timer", "Play time", "Stop the play time clock"},
+    {"Timer - Reset to Zero", "Play time", "Reset the play time clock"},
+    {"Timer - Reset to Zero Alternative", "Play time", "Reset the play time clock (other method)"},
+};
+static const char* k_cheat_groups[] = {"Party", "Exploration", "Items", "Play time", "Other"};
+
+static const CheatLabel* cheat_label(const std::string& name) {
+    for (const auto& l : k_cheat_labels)
+        if (name == l.file) return &l;
+    return nullptr;
 }
 
-static int InputTextStd(ImGuiInputTextCallbackData* d) {
-    if (d->EventFlag == ImGuiInputTextFlags_CallbackResize) {
-        auto* s = (std::string*)d->UserData;
-        s->resize(d->BufTextLen);
-        d->Buf = s->data();
-    }
-    return 0;
-}
-static bool input_str(const char* id, std::string& s, bool multiline, ImVec2 size = ImVec2(0, 0)) {
-    ImGuiInputTextFlags f = ImGuiInputTextFlags_CallbackResize;
-    if (multiline) return ImGui::InputTextMultiline(id, s.data(), s.capacity() + 1, size, f, InputTextStd, &s);
-    return ImGui::InputText(id, s.data(), s.capacity() + 1, f, InputTextStd, &s);
+// Interruptor liga/desliga (um "switch" desenhado à mão). Devolve true se mudou.
+static bool toggle_switch(const char* id, bool* v) {
+    const float h = ImGui::GetFrameHeight() * 0.85f, w = h * 1.9f;
+    ImVec2 p = ImGui::GetCursorScreenPos();
+    p.y += (ImGui::GetFrameHeight() - h) * 0.5f;
+    ImGui::SetCursorScreenPos(p);
+    bool changed = ImGui::InvisibleButton(id, ImVec2(w, h));
+    if (changed) *v = !*v;
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    const bool hov = ImGui::IsItemHovered();
+    ImU32 bg = *v ? IM_COL32(150, 24, 18, 255) : IM_COL32(48, 34, 28, 255);
+    if (hov) bg = *v ? IM_COL32(178, 36, 26, 255) : IM_COL32(68, 50, 40, 255);
+    dl->AddRectFilled(p, ImVec2(p.x + w, p.y + h), bg, h * 0.5f);
+    dl->AddRect(p, ImVec2(p.x + w, p.y + h), IM_COL32(200, 160, 90, 140), h * 0.5f);
+    const float r = h * 0.5f - 3;
+    ImVec2 c(*v ? p.x + w - h * 0.5f : p.x + h * 0.5f, p.y + h * 0.5f);
+    dl->AddCircleFilled(c, r, *v ? IM_COL32(255, 214, 130, 255) : IM_COL32(170, 150, 130, 255));
+    return changed;
 }
 
 static void page_cheats() {
-    heading("Cheats", "PS1 GameShark / Action Replay codes (US version, SLUS-01051).");
-    ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(0.30f, 0.18f, 0.04f, 0.55f));
-    ImGui::BeginChild("aviso", ImVec2(0, 0), ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeY);
-    para(T("Turn a cheat on, then start the game: codes apply from the next game start. "
-           "Turning on a cheat turns off any other cheat that changes the same values. "
-           "The Cheat Codes mod (Mods page) must stay on."));
-    ImGui::EndChild();
-    ImGui::PopStyleColor();
-    ImGui::Spacing();
-    int remove = -1;
-    for (int i = 0; i < (int)g_cheats.size(); ++i) {
-        auto& c = g_cheats[i];
-        ImGui::PushID(i);
-        ImGui::BeginChild("c", ImVec2(0, 0), ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeY);
-        if (ImGui::Checkbox("##on", &c.on) && c.on) cheat_resolve_conflicts(i);
-        ImGui::SameLine();
-        ImGui::SetNextItemWidth(360);
-        input_str("##name", c.name, false);
-        ImGui::SameLine();
-        if (!valid_code(c.codes)) ImGui::TextColored(BADC, "%s", T("invalid format"));
-        else ImGui::TextColored(MUTED, "ok");
-        ImGui::SameLine(ImGui::GetContentRegionAvail().x - 60);
-        if (ImGui::Button(T("Remove"))) remove = i;
-        input_str("##codes", c.codes, true, ImVec2(-1, 70));
-        ImGui::EndChild();
-        ImGui::PopID();
-    }
-    if (remove >= 0) g_cheats.erase(g_cheats.begin() + remove);
-    if (ImGui::Button(T("+ New code"))) g_cheats.push_back({T("New code"), "", false});
+    heading("Cheats", "Turn on what you want. Changes apply the next time you start the game.");
+    int on = 0;
+    for (const auto& c : g_cheats) on += c.on;
+    ImGui::BeginDisabled(on == 0);
+    if (ImGui::Button(T("Turn all off")))
+        for (auto& c : g_cheats) c.on = false;
+    ImGui::EndDisabled();
     ImGui::SameLine();
-    if (ImGui::Button(T("Open cheats.txt"))) { save_cheats(); ShellExecuteW(nullptr, L"open", P("cheats.txt").wstring().c_str(), nullptr, nullptr, SW_SHOWNORMAL); }
+    ImGui::AlignTextToFramePadding();
+    ImGui::TextColored(MUTED, T("%d on"), on);
+
+    const int ngroups = (int)(sizeof k_cheat_groups / sizeof k_cheat_groups[0]);
+    for (int g = 0; g < ngroups; ++g) {
+        bool header = false;
+        for (int i = 0; i < (int)g_cheats.size(); ++i) {
+            auto& c = g_cheats[i];
+            const CheatLabel* l = cheat_label(c.name);
+            const char* group = l ? l->group : "Other";
+            if (strcmp(group, k_cheat_groups[g]) != 0) continue;
+            if (!header) { section(k_cheat_groups[g]); header = true; }
+            ImGui::PushID(i);
+            if (toggle_switch("##on", &c.on) && c.on) {
+                if (cheat_resolve_conflicts(i) > 0) status(T("Another cheat that changes the same thing was turned off."));
+            }
+            ImGui::SameLine();
+            ImGui::AlignTextToFramePadding();
+            ImGui::TextColored(c.on ? PARCH : MUTED, "%s", l ? T(l->name) : c.name.c_str());
+            ImGui::PopID();
+        }
+    }
+    ImGui::Spacing();
+    ImGui::Spacing();
+    ImGui::PushFont(F_small);
+    ImGui::TextColored(MUTED, "%s", T("Advanced: your own GameShark codes go in cheats.txt."));
+    ImGui::PopFont();
+    ImGui::SameLine();
+    if (ImGui::SmallButton(T("Open cheats.txt"))) {
+        save_cheats();
+        ShellExecuteW(nullptr, L"open", P("cheats.txt").wstring().c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+    }
 }
 
 static void page_mods() {
@@ -1600,6 +1700,17 @@ static void page_install() {
         }
         ImGui::PopID();
     }
+    if (ImGui::Button(T("Find the discs in a folder..."))) {
+        const char* r = tinyfd_selectFolderDialog(T("Folder with the Koudelka discs"), nullptr);
+        if (r && *r) {
+            DiscScan s = scan_disc_folder(fs::u8path(r));
+            for (int i = 0; i < 4; ++i)
+                if (!s.found[i].empty()) g_inst_discs[i] = s.found[i].u8string();
+            std::string m = TF("Found %d of 4 discs in this folder.", s.count);
+            if (s.ignored) m += " " + TF("%d other disc image(s) ignored (another game or region).", s.ignored);
+            status(m);
+        }
+    }
     ImGui::Spacing();
     ImGui::Checkbox(T("Delete temporary build files at the end (frees space)"), &g_inst_cleanup);
     ImGui::Spacing();
@@ -1828,6 +1939,19 @@ int main(int argc, char** argv) {
                 }
             if (wargv) LocalFree(wargv);
             return install_prepare(g_dir, d);
+        }
+        // --scan-discs <pasta>: mostra no stdout os discos que a página Discos acharia.
+        if (!strcmp(argv[i], "--scan-discs") && i + 1 < argc) {
+            int wargc = 0;
+            LPWSTR* wargv = CommandLineToArgvW(GetCommandLineW(), &wargc);
+            fs::path dir = wargv && i + 1 < wargc ? fs::path(wargv[i + 1]) : fs::path(argv[i + 1]);
+            if (wargv) LocalFree(wargv);
+            DiscScan s = scan_disc_folder(dir);
+            for (int n = 0; n < 4; ++n)
+                printf("disc %d: %s\n", n + 1, s.found[n].empty() ? "(missing)" : s.found[n].u8string().c_str());
+            printf("found %d, ignored %d\n", s.count, s.ignored);
+            fflush(stdout);
+            return s.count == 4 ? 0 : 1;
         }
         if (!strcmp(argv[i], "--play")) {
             load_all();

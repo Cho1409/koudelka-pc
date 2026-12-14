@@ -386,6 +386,16 @@ MemoryCard read_card(const fs::path& p) {
     return card;
 }
 
+// "]" fora de aspas fecha a lista (um nome de arquivo pode ter colchetes).
+static bool closes_list(const std::string& t) {
+    bool q = false;
+    for (char c : t) {
+        if (c == '"') q = !q;
+        else if (c == ']' && !q) return true;
+    }
+    return false;
+}
+
 std::vector<std::string> read_disc_list(const fs::path& game_toml) {
     std::vector<std::string> out;
     TextDoc d;
@@ -408,7 +418,35 @@ std::vector<std::string> read_disc_list(const fs::path& game_toml) {
             out.push_back(t.substr(q + 1, e - q - 1));
             q = e + 1;
         }
-        if (t.find(']') != std::string::npos) break;
+        if (closes_list(t)) break;
     }
     return out;
+}
+
+bool write_disc_list(const fs::path& game_toml, const std::vector<std::string>& discs) {
+    TextDoc d;
+    if (!d.load(game_toml)) return false;
+    std::vector<std::string> list = {"discs = ["};
+    for (const auto& p : discs) list.push_back("  " + quote(p) + ",");
+    list.push_back("]");
+    bool in_game = false;
+    int game_header = -1;
+    for (int i = 0; i < (int)d.lines.size(); ++i) {
+        std::string t = trim(d.lines[i]);
+        if (!t.empty() && t[0] == '[') { in_game = t == "[game]"; if (in_game) game_header = i; continue; }
+        if (!in_game || t.rfind("discs", 0) != 0 || t.find('[') == std::string::npos) continue;
+        // A lista termina no primeiro "]" fora de aspas, depois do "[" de abertura.
+        int end = i;
+        std::string rest = t.substr(t.find('[') + 1);
+        while (!closes_list(rest)) {
+            if (++end >= (int)d.lines.size()) return false;
+            rest = d.lines[end];
+        }
+        d.lines.erase(d.lines.begin() + i, d.lines.begin() + end + 1);
+        d.lines.insert(d.lines.begin() + i, list.begin(), list.end());
+        return d.save(game_toml);
+    }
+    if (game_header < 0) return false;
+    d.lines.insert(d.lines.begin() + game_header + 1, list.begin(), list.end());
+    return d.save(game_toml);
 }
