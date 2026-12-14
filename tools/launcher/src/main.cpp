@@ -26,6 +26,7 @@
 #include "stb_image_write.h"
 
 #include <cstdio>
+#include <fstream>
 #include <cstring>
 #include <ctime>
 #include <string>
@@ -317,10 +318,17 @@ static Opt C_crt{"video", "crt_filter", false, {"raw", "crt", "composite", "trin
     {"Off", "CRT TV", "Composite", "Trinitron"}};
 static Opt C_scan{"video", "scanlines", true, {"false", "true"}, {"Off", "On"}};
 static Opt C_audio{"audio", "spu_hq", true, {"false", "true"}, {"Off", "On"}};
-static Opt* g_opts[] = {&C_ires, &C_geom, &C_persp, &C_smooth, &C_texf, &C_fmv, &C_dither, &C_crt, &C_scan, &C_audio};
+static Opt C_rewind{"video", "rewind", true, {"false", "true"}, {"Off", "On"}};
+static Opt C_rw_depth{"video", "rewind_depth", true, {"50", "100", "150", "200"}, {"50 steps", "100 steps", "150 steps", "200 steps"}};
+static Opt C_rw_step{"video", "rewind_interval", true, {"1", "4", "8", "12", "15"},
+    {"Every frame", "Every 4 frames", "Every 8 frames", "Every 12 frames", "Every 15 frames"}};
+static Opt C_ff_speed{"hotkeys", "fast_forward_speed", true, {"2", "3", "4", "5"}, {"2x", "3x", "4x", "5x"}};
+static Opt C_ff_mode{"hotkeys", "fast_forward_mode", false, {"hold", "toggle"}, {"Hold the key", "Press to turn on and off"}};
+static Opt* g_opts[] = {&C_ires, &C_geom, &C_persp, &C_smooth, &C_texf, &C_fmv, &C_dither, &C_crt, &C_scan, &C_audio,
+                        &C_rewind, &C_rw_depth, &C_rw_step, &C_ff_speed, &C_ff_mode};
 
 struct Setting { const char* section; const char* key; bool changed = false; };
-static TextDoc g_settings, g_keys, g_pad, g_lini;
+static TextDoc g_settings, g_keys, g_pad, g_lini, g_cfg;  // g_cfg: config.ini ([KeyMap], atalhos do jogo)
 static ModState g_mods;
 static bool g_settings_existed = false;
 
@@ -408,6 +416,96 @@ static void scan_cards() {
     for (const auto& f : files) g_cards.push_back(read_card(f));
 }
 
+// Save states do psxrecomp: saves/<bios>/state_<entry>_disc<N>..._slotNN.pst (ou _quick.pst).
+struct SaveState { fs::path path; std::string slot; int disc = 0; std::string when; uintmax_t size = 0; };
+static std::vector<SaveState> g_states;
+
+static std::string file_time(const fs::path& p) {
+    std::error_code ec;
+    auto t = fs::last_write_time(p, ec);
+    if (ec) return "";
+    auto sys = std::chrono::time_point_cast<std::chrono::system_clock::duration>(
+        t - fs::file_time_type::clock::now() + std::chrono::system_clock::now());
+    time_t tt = std::chrono::system_clock::to_time_t(sys);
+    char b[32];
+    strftime(b, sizeof b, "%Y-%m-%d %H:%M", localtime(&tt));
+    return b;
+}
+
+static void scan_states() {
+    g_states.clear();
+    std::error_code ec;
+    if (!fs::is_directory(P("saves"), ec)) return;
+    for (auto it = fs::recursive_directory_iterator(P("saves"), ec); it != fs::recursive_directory_iterator(); it.increment(ec)) {
+        if (ec) break;
+        if (it.depth() > 1) { it.disable_recursion_pending(); continue; }
+        const fs::path& f = it->path();
+        std::string n = f.filename().string();
+        if (f.extension() != ".pst" || n.rfind("state_", 0) != 0) continue;
+        SaveState st;
+        st.path = f;
+        size_t d = n.find("_disc");
+        if (d != std::string::npos) st.disc = atoi(n.c_str() + d + 5);
+        size_t q = n.rfind("_quick.");
+        size_t sl = n.rfind("_slot");
+        if (q != std::string::npos) st.slot = "quick";
+        else if (sl != std::string::npos) st.slot = std::to_string(atoi(n.c_str() + sl + 5));
+        else continue;
+        st.when = file_time(f);
+        st.size = fs::file_size(f, ec);
+        g_states.push_back(st);
+    }
+    std::sort(g_states.begin(), g_states.end(), [](const SaveState& a, const SaveState& b) { return a.when > b.when; });
+}
+
+// O jogo grava uma sessão de diagnóstico a cada partida (saves/diagnostics). Guarda as 10 mais recentes.
+static void prune_diagnostics() {
+    std::error_code ec;
+    fs::path dir = P("saves/diagnostics");
+    if (!fs::is_directory(dir, ec)) return;
+    std::vector<fs::path> s;
+    for (const auto& e : fs::directory_iterator(dir, ec))
+        if (e.is_directory() && e.path().filename().string().rfind("session-", 0) == 0) s.push_back(e.path());
+    std::sort(s.begin(), s.end());
+    while (s.size() > 10) { fs::remove_all(s.front(), ec); s.erase(s.begin()); }
+}
+
+// Atalhos do jogo (config.ini [KeyMap], lidos pelo runtime do psxrecomp). Linha ausente = padrão.
+struct Hotkey { const char* id; const char* name; const char* def; };
+static const Hotkey k_hotkeys[] = {
+    {"QuickSave", "Quick save state", "F5"},
+    {"QuickLoad", "Quick load state", "Shift+F5"},
+    {"SaveStateMenu", "Save state slots", "F7"},
+    {"Rewind", "Rewind (hold)", "F8"},
+    {"Turbo", "Fast forward (hold)", "Tab"},
+    {"TurboToggle", "Fast forward on/off", "F9"},
+    {"OpenLauncher", "In-game menu", "Ctrl+L, F10"},
+    {"Fullscreen", "Fullscreen", "Alt+Return, Ctrl+F"},
+    {"DisplayPerf", "Show FPS", "F"},
+    {"Scanlines", "Scanlines on/off", "F6"},
+    {"VolumeUp", "Volume up", "Keypad +"},
+    {"VolumeDown", "Volume down", "Keypad -"},
+};
+static std::string hotkey_get(const Hotkey& h, bool* is_default = nullptr) {
+    bool found = false;
+    std::string v = unquote(g_cfg.get("KeyMap", h.id, &found));
+    if (is_default) *is_default = !found;
+    if (!found) return h.def;
+    if (v.empty() || v == "None" || v == "(unbound)") return "";
+    return v;
+}
+static void hotkey_set(const Hotkey& h, const std::string& v) {
+    if (g_cfg.lines.empty()) g_cfg.lines = {"; Koudelka PC - game hotkeys. Written by the launcher; safe to hand-edit.", ""};
+    g_cfg.set("KeyMap", h.id, v.empty() ? "None" : v);
+}
+static std::string hotkey_label(const char* id) {
+    for (const auto& h : k_hotkeys)
+        if (!strcmp(h.id, id)) { std::string v = hotkey_get(h); return v.empty() ? "-" : v; }
+    return "-";
+}
+// Botão do controle (keybinds.ini [player1]) que já usa esta tecla, ou "".
+static std::string key_conflict(const std::string& combo);
+
 static void load_all() {
     g_settings_existed = g_settings.load(P("settings.toml"));
     TextDoc gt;
@@ -438,6 +536,8 @@ static void load_all() {
     }
     g_keys.load(P("keybinds.ini"));
     g_pad.load(P("input.ini"));
+    g_cfg = TextDoc();
+    g_cfg.load(P("config.ini"));
 
     g_lini.load(P("launcher.ini"));
     g_boot_disc = atoi(g_lini.get("launcher", "boot_disc").c_str());
@@ -450,6 +550,8 @@ static void load_all() {
     g_packages = scan_mods(P("mods"));
     load_cheats();
     scan_cards();
+    scan_states();
+    prune_diagnostics();
 }
 
 static bool save_all() {
@@ -474,6 +576,7 @@ static bool save_all() {
 
     ok &= g_keys.save(P("keybinds.ini"));
     ok &= g_pad.save(P("input.ini"));
+    if (!g_cfg.lines.empty()) ok &= g_cfg.save(P("config.ini"));
     g_lini.set("launcher", "boot_disc", std::to_string(g_boot_disc));
     g_lini.set("launcher", "backup_saves", g_backup_on_play ? "true" : "false");
     g_lini.set("launcher", "close_on_play", g_close_on_play ? "true" : "false");
@@ -516,12 +619,27 @@ static int start_game() {
     if (fs::exists(disc)) cmd += L" --disc \"" + disc.wstring() + L"\"";
     STARTUPINFOW si{};
     si.cb = sizeof si;
+    // A saída do jogo (stdout/stderr) vai para KoudelkaPC_log.txt; a partida anterior fica em .prev.txt.
+    std::error_code ec;
+    fs::remove(P("KoudelkaPC_log.prev.txt"), ec);
+    fs::rename(P("KoudelkaPC_log.txt"), P("KoudelkaPC_log.prev.txt"), ec);
+    SECURITY_ATTRIBUTES sa{sizeof sa, nullptr, TRUE};
+    HANDLE log = CreateFileW(P("KoudelkaPC_log.txt").wstring().c_str(), GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE,
+                             &sa, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+    const bool redirect = log != INVALID_HANDLE_VALUE;
+    if (redirect) {
+        si.dwFlags |= STARTF_USESTDHANDLES;
+        si.hStdInput = GetStdHandle(STD_INPUT_HANDLE);
+        si.hStdOutput = log;
+        si.hStdError = log;
+    }
     std::vector<wchar_t> buf(cmd.begin(), cmd.end());
     buf.push_back(0);
-    if (!CreateProcessW(exe.wstring().c_str(), buf.data(), nullptr, nullptr, FALSE, 0, nullptr,
-                        g_dir.wstring().c_str(), &si, &g_proc))
-        return (int)GetLastError();
-    return 0;
+    BOOL ok = CreateProcessW(exe.wstring().c_str(), buf.data(), nullptr, nullptr, redirect, 0, nullptr,
+                             g_dir.wstring().c_str(), &si, &g_proc);
+    DWORD err = ok ? 0 : GetLastError();
+    if (redirect) CloseHandle(log);
+    return (int)err;
 }
 
 static void launch(SDL_Window* win) {
@@ -535,7 +653,7 @@ static void launch(SDL_Window* win) {
 }
 
 // ---------------------------------------------------------------- captura de botões
-enum Capture { CAP_NONE, CAP_KEY, CAP_PAD };
+enum Capture { CAP_NONE, CAP_KEY, CAP_PAD, CAP_HOTKEY };
 static Capture g_cap = CAP_NONE;
 static std::string g_cap_key;  // nome da entrada (cross, l1...)
 static std::vector<SDL_Gamepad*> g_pads;
@@ -543,6 +661,23 @@ static std::vector<SDL_Gamepad*> g_pads;
 static void handle_capture(const SDL_Event& e) {
     if (g_cap == CAP_NONE) return;
     if (e.type == SDL_EVENT_KEY_DOWN && e.key.key == SDLK_ESCAPE) { g_cap = CAP_NONE; return; }
+    if (g_cap == CAP_HOTKEY && e.type == SDL_EVENT_KEY_DOWN) {
+        SDL_Keycode k = e.key.key;
+        if (k == SDLK_LCTRL || k == SDLK_RCTRL || k == SDLK_LSHIFT || k == SDLK_RSHIFT || k == SDLK_LALT || k == SDLK_RALT ||
+            k == SDLK_LGUI || k == SDLK_RGUI)
+            return;  // espera a tecla de verdade
+        const char* n = SDL_GetKeyName(k);
+        if (n && *n) {
+            std::string v;
+            if (e.key.mod & SDL_KMOD_CTRL) v += "Ctrl+";
+            if (e.key.mod & SDL_KMOD_ALT) v += "Alt+";
+            if (e.key.mod & SDL_KMOD_SHIFT) v += "Shift+";
+            v += n;
+            for (const auto& h : k_hotkeys) if (g_cap_key == h.id) hotkey_set(h, v);
+        }
+        g_cap = CAP_NONE;
+        return;
+    }
     if (g_cap == CAP_KEY && e.type == SDL_EVENT_KEY_DOWN) {
         const char* n = SDL_GetKeyName(e.key.key);
         if (n && *n) g_keys.set("player1", g_cap_key, n);
@@ -632,6 +767,8 @@ static void page_home() {
     ImGui::BeginChild("dica", ImVec2(460, 0), ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeY);
     para(T("In game, F10 or Ctrl+L opens the menu (disc swap, save state, video). "
                                       "The game only writes to the memory card in rooms marked [S]."), MUTED);
+    para(TF("Save state: %s saves, %s loads. Fast forward: %s.", hotkey_label("QuickSave").c_str(),
+            hotkey_label("QuickLoad").c_str(), hotkey_label("Turbo").c_str()).c_str(), MUTED);
     ImGui::EndChild();
 }
 
@@ -673,6 +810,119 @@ static void page_discs() {
     if (ImGui::Button(T("Open disc folder"))) open_folder((g_dir / fs::u8path(g_discs[0])).parent_path());
 }
 
+// Importa um memory card de outro emulador (.mcr/.mcd/.srm/.gme...) para card1 ou card2.
+static std::string g_import_src;
+static MemoryCard g_import_card;
+static void import_card_popup() {
+    if (ImGui::BeginPopup("import")) {
+        const MemoryCard& in = g_import_card;
+        ImGui::TextUnformatted(fs::u8path(g_import_src).filename().u8string().c_str());
+        if (!in.valid) {
+            ImGui::TextColored(BADC, "%s", T("File not recognized as a 128 KB memory card."));
+        } else {
+            ImGui::TextColored(MUTED, T("%d save(s), %d of 15 blocks free"), (int)in.saves.size(), in.free_blocks);
+            ImGui::TextUnformatted(T("Replace which card? The current one is backed up first."));
+            for (const char* n : {"card1.mcd", "card2.mcd"}) {
+                if (ImGui::Button(n, ImVec2(140, 0))) {
+                    fs::path dst = P("saves") / n;
+                    std::error_code ec;
+                    fs::create_directories(P("saves"), ec);
+                    if (fs::exists(dst)) backup_card(dst);
+                    // Cartões com cabeçalho (.gme etc.): copia só os últimos 128 KB.
+                    std::ifstream f(fs::u8path(g_import_src), std::ios::binary);
+                    std::vector<char> d((std::istreambuf_iterator<char>(f)), {});
+                    bool ok = d.size() >= 131072;
+                    if (ok) {
+                        std::ofstream o(dst, std::ios::binary | std::ios::trunc);
+                        o.write(d.data() + (d.size() - 131072), 131072);
+                        ok = (bool)o;
+                    }
+                    status(ok ? TF("Imported into %s.", n) : std::string(T("Import failed.")));
+                    scan_cards();
+                    ImGui::CloseCurrentPopup();
+                }
+                ImGui::SameLine();
+            }
+            ImGui::NewLine();
+        }
+        if (ImGui::Button(T("Cancel"), ImVec2(140, 0))) ImGui::CloseCurrentPopup();
+        ImGui::EndPopup();
+    }
+}
+
+static void states_section() {
+    section("Save states");
+    para(TF("A save state stores the exact moment, anywhere in the game: %s saves, %s loads, %s opens the slots. "
+            "Use memory card saves for your real progress: a state may not load after the game is rebuilt or updated.",
+            hotkey_label("QuickSave").c_str(), hotkey_label("QuickLoad").c_str(), hotkey_label("SaveStateMenu").c_str()).c_str(), MUTED);
+    label("Rewind");
+    combo_choice("##rw", C_rewind);
+    help("Keeps the last moments in memory: hold the Rewind key to go back in time. Uses some extra memory and CPU.");
+    ImGui::BeginDisabled(C_rewind.sel != 1);
+    label("Rewind buffer");
+    combo_choice("##rwd", C_rw_depth);
+    label("Capture");
+    combo_choice("##rwi", C_rw_step);
+    help("Buffer x capture = how far back you can go. 50 steps every 15 frames is about 12 seconds.");
+    ImGui::EndDisabled();
+    ImGui::Spacing();
+    if (ImGui::Button(T("Open states folder"))) {
+        fs::path d = g_states.empty() ? P("saves") : g_states.front().path.parent_path();
+        open_folder(d);
+    }
+    ImGui::SameLine();
+    if (ImGui::Button((std::string(T("Refresh")) + "##st").c_str())) scan_states();
+    if (g_states.empty()) {
+        ImGui::TextColored(MUTED, "%s", T("No save states yet."));
+        return;
+    }
+    static fs::path del;
+    if (ImGui::BeginTable("st", 5, ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerH)) {
+        ImGui::TableSetupColumn(T("Slot"), ImGuiTableColumnFlags_WidthFixed, colw("Slot", 80));
+        ImGui::TableSetupColumn(T("Disc"), ImGuiTableColumnFlags_WidthFixed, colw("Disc", 70));
+        ImGui::TableSetupColumn(T("Saved on"), ImGuiTableColumnFlags_WidthFixed, colw("Saved on", 170));
+        ImGui::TableSetupColumn(T("Size"), ImGuiTableColumnFlags_WidthFixed, colw("Size", 80));
+        ImGui::TableSetupColumn("");
+        ImGui::TableHeadersRow();
+        for (size_t i = 0; i < g_states.size(); ++i) {
+            const auto& st = g_states[i];
+            ImGui::PushID((int)i);
+            ImGui::TableNextRow();
+            ImGui::TableNextColumn();
+            ImGui::AlignTextToFramePadding();
+            ImGui::TextUnformatted(st.slot == "quick" ? T("Quick") : st.slot.c_str());
+            ImGui::TableNextColumn();
+            if (st.disc) ImGui::Text("%d", st.disc); else ImGui::TextUnformatted("-");
+            ImGui::TableNextColumn();
+            ImGui::TextUnformatted(st.when.c_str());
+            ImGui::TableNextColumn();
+            ImGui::Text("%.1f MB", st.size / 1048576.0);
+            ImGui::TableNextColumn();
+            if (ImGui::SmallButton(T("Delete"))) del = st.path;
+            ImGui::PopID();
+        }
+        ImGui::EndTable();
+    }
+    std::string modal = std::string(T("Delete save state?")) + "###del_state";
+    if (!del.empty()) ImGui::OpenPopup(modal.c_str());
+    if (ImGui::BeginPopupModal(modal.c_str(), nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
+        ImGui::TextUnformatted(del.filename().u8string().c_str());
+        ImGui::TextColored(MUTED, "%s", T("This cannot be undone. Memory card saves are not affected."));
+        if (ImGui::Button(T("Delete"), ImVec2(140, 0))) {
+            std::error_code ec;
+            fs::remove(del, ec);
+            fs::path thumb = del;  // miniatura e quadro em alta do mesmo slot, se houver
+            for (const char* ext : {".thumb", ".hdres"}) { thumb.replace_extension(ext); fs::remove(thumb, ec); }
+            del.clear();
+            scan_states();
+            ImGui::CloseCurrentPopup();
+        }
+        ImGui::SameLine();
+        if (ImGui::Button(T("Cancel"), ImVec2(140, 0))) { del.clear(); ImGui::CloseCurrentPopup(); }
+        ImGui::EndPopup();
+    }
+}
+
 static void page_saves() {
     heading("Saves", "Game memory cards (saves folder). Make backups before taking risks.");
     ImGui::Checkbox(T("Back up the cards automatically every time I click Play"), &g_backup_on_play);
@@ -681,9 +931,17 @@ static void page_saves() {
     if (ImGui::Button(T("Open saves folder"))) open_folder(P("saves"));
     ImGui::SameLine();
     if (ImGui::Button(T("Open backups"))) open_folder(P("saves/backups"));
+    ImGui::SameLine();
+    if (ImGui::Button(T("Import a memory card..."))) {
+        const char* pats[] = {"*.mcd", "*.mcr", "*.srm", "*.mc", "*.ps", "*.gme", "*.vmp"};
+        const char* r = tinyfd_openFileDialog(T("Import a memory card"), "", 7, pats, T("PS1 memory card"), 0);
+        if (r) { g_import_src = r; g_import_card = read_card(fs::u8path(g_import_src)); ImGui::OpenPopup("import"); }
+    }
+    import_card_popup();
     if (g_cards.empty()) {
         ImGui::Spacing();
         ImGui::TextColored(MUTED, "%s", T("No memory card yet. It is created the first time the game saves."));
+        states_section();
         return;
     }
     static std::string confirm;  // caminho do backup a restaurar
@@ -733,6 +991,7 @@ static void page_saves() {
         ImGui::EndChild();
         ImGui::PopID();
     }
+    states_section();
     std::string modal = std::string(T("Restore backup?")) + "###restore_modal";
     if (!confirm.empty()) ImGui::OpenPopup(modal.c_str());
     if (ImGui::BeginPopupModal(modal.c_str(), nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
@@ -834,6 +1093,22 @@ static const char* k_inputs[][2] = {
     {"l1", "L1"}, {"r1", "R1"}, {"l2", "L2"}, {"r2", "R2"}, {"l3", "L3"}, {"r3", "R3"},
     {"start", "Start"}, {"select", "Select"}};
 
+static std::string key_conflict(const std::string& combo) {
+    if (combo.find('+') != std::string::npos && combo.size() > 1 && combo.back() != '+') return "";  // com Ctrl/Alt/Shift
+    for (auto& in : k_inputs) {
+        std::string k = g_keys.get("player1", in[0]);
+        size_t a = 0;
+        while (a <= k.size()) {
+            size_t b = k.find(',', a);
+            if (b == std::string::npos) b = k.size();
+            std::string one = trim(k.substr(a, b - a));
+            if (!one.empty() && _stricmp(one.c_str(), combo.c_str()) == 0) return T(in[1]);
+            a = b + 1;
+        }
+    }
+    return "";
+}
+
 static void restore_file(const char* name, TextDoc& doc) {
     fs::path b = P(name);
     b += ".orig";
@@ -880,6 +1155,45 @@ static void page_controls() {
     if (ImGui::Button(T("Restore default keyboard"))) restore_file("keybinds.ini", g_keys);
     ImGui::SameLine();
     if (ImGui::Button(T("Restore default controller"))) restore_file("input.ini", g_pad);
+
+    section("Game hotkeys");
+    para(T("Keys that work while playing. Click to change (Ctrl, Alt and Shift combinations work), right-click to leave "
+           "a hotkey unbound."), MUTED);
+    if (ImGui::BeginTable("hk", 3, ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerH)) {
+        ImGui::TableSetupColumn(T("Action"), ImGuiTableColumnFlags_WidthFixed, colw("Action", 230));
+        ImGui::TableSetupColumn(T("Keyboard"), ImGuiTableColumnFlags_WidthFixed, colw("Keyboard", 230));
+        ImGui::TableSetupColumn("");
+        ImGui::TableHeadersRow();
+        for (const auto& h : k_hotkeys) {
+            ImGui::TableNextRow();
+            ImGui::PushID(h.id);
+            ImGui::TableNextColumn();
+            ImGui::AlignTextToFramePadding();
+            ImGui::TextUnformatted(T(h.name));
+            ImGui::TableNextColumn();
+            bool def = false;
+            std::string v = hotkey_get(h, &def);
+            bool waiting = g_cap == CAP_HOTKEY && g_cap_key == h.id;
+            std::string shown = waiting ? T("press a key...") : v.empty() ? "-" : v;
+            if (ImGui::Button((shown + "##hk").c_str(), ImVec2(210, 0))) { g_cap = CAP_HOTKEY; g_cap_key = h.id; }
+            if (ImGui::IsItemClicked(ImGuiMouseButton_Right)) hotkey_set(h, "");
+            ImGui::TableNextColumn();
+            std::string clash = v.empty() ? "" : key_conflict(v);
+            if (!clash.empty()) ImGui::TextColored(BADC, "%s", TF("also %s", clash.c_str()).c_str());
+            else if (def) ImGui::TextColored(MUTED, "%s", T("default"));
+            ImGui::PopID();
+        }
+        ImGui::EndTable();
+    }
+    if (ImGui::Button(T("Restore default hotkeys")))
+        for (const auto& h : k_hotkeys) g_cfg.erase("KeyMap", h.id);
+
+    section("Fast forward");
+    label("Speed");
+    combo_choice("##ffs", C_ff_speed);
+    label("Fast-forward key");
+    combo_choice("##ffm", C_ff_mode);
+    help("Hold: the game runs faster while the key is held. Press to turn on and off: each press switches it.");
 }
 
 static bool valid_code(const std::string& codes) {
@@ -985,6 +1299,49 @@ static void page_mods() {
 
 
 
+// Junta num .zip o que ajuda a investigar um problema: o log da última partida, o relatório do runtime e a
+// sessão de diagnóstico mais recente (entradas, configurações e memory cards; nada do disco nem da BIOS).
+static fs::path make_report() {
+    std::error_code ec;
+    char stamp[32];
+    time_t t = time(nullptr);
+    strftime(stamp, sizeof stamp, "%Y%m%d-%H%M%S", localtime(&t));
+    fs::path reports = P("reports");
+    fs::path stage = reports / (std::string("KoudelkaPC_report_") + stamp);
+    fs::create_directories(stage, ec);
+    for (const char* f : {"KoudelkaPC_log.txt", "KoudelkaPC_log.prev.txt", "psx_last_run_report.json", "psx_crash.txt",
+                          "psx_freeze_heartbeat.json", "settings.toml", "launcher.ini", "setup/install.log"})
+        if (fs::exists(P(f))) fs::copy_file(P(f), stage / fs::u8path(f).filename(), fs::copy_options::overwrite_existing, ec);
+    fs::path newest;
+    if (fs::is_directory(P("saves/diagnostics"), ec))
+        for (const auto& e : fs::directory_iterator(P("saves/diagnostics"), ec))
+            if (e.is_directory() && e.path().filename() > newest.filename()) newest = e.path();
+    if (!newest.empty()) fs::copy(newest, stage / newest.filename(), fs::copy_options::recursive, ec);
+    // tar.exe do Windows 10/11 grava .zip com -a.
+    wchar_t sys[MAX_PATH];
+    GetSystemDirectoryW(sys, MAX_PATH);
+    fs::path tar = fs::path(sys) / L"tar.exe";
+    fs::path zip = stage;
+    zip += ".zip";
+    if (fs::exists(tar)) {
+        std::wstring cmd = L"\"" + tar.wstring() + L"\" -a -c -f \"" + zip.wstring() + L"\" -C \"" + stage.wstring() + L"\" .";
+        std::vector<wchar_t> buf(cmd.begin(), cmd.end());
+        buf.push_back(0);
+        STARTUPINFOW si{};
+        si.cb = sizeof si;
+        PROCESS_INFORMATION pi{};
+        if (CreateProcessW(tar.wstring().c_str(), buf.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW, nullptr, nullptr, &si, &pi)) {
+            WaitForSingleObject(pi.hProcess, 60000);
+            DWORD code = 1;
+            GetExitCodeProcess(pi.hProcess, &code);
+            CloseHandle(pi.hProcess);
+            CloseHandle(pi.hThread);
+            if (code == 0 && fs::exists(zip)) { fs::remove_all(stage, ec); return zip; }
+        }
+    }
+    return stage;  // sem tar: fica a pasta
+}
+
 static void about_row(const char* name, const fs::path& p) {
     ImGui::PushID(name);
     ImGui::AlignTextToFramePadding();
@@ -1048,6 +1405,20 @@ static void page_about() {
     about_row("Discs", P("disc"));
     about_row("Mods", P("mods"));
     about_row("Settings", P("settings.toml"));
+
+    section("Report a problem");
+    para(T("If the game crashes or misbehaves, create a report and attach it to an issue on GitHub. It holds the log of "
+           "the last session, your settings and memory cards; never the game disc or BIOS."), MUTED);
+    if (ImGui::Button(T("Create report"))) {
+        fs::path r = make_report();
+        status(TF("Report saved to reports/%s", r.filename().u8string().c_str()));
+        open_folder(P("reports"));
+    }
+    ImGui::SameLine();
+    if (ImGui::Button(T("Open game log"))) {
+        if (fs::exists(P("KoudelkaPC_log.txt"))) ShellExecuteW(nullptr, L"open", P("KoudelkaPC_log.txt").wstring().c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+        else status(T("No log yet. It is written the next time you play."));
+    }
 
     section("Credits");
     para(T("Built with psxrecomp and recomp-ui (RetroPortingToolkit), Dear ImGui, SDL3, libchdr and OpenBIOS. "
@@ -1454,6 +1825,7 @@ int main(int argc, char** argv) {
                 CloseHandle(g_proc.hThread);
                 g_running = false;
                 scan_cards();
+                scan_states();
                 SDL_ShowWindow(g_win);
             } else {
                 SDL_Event e;
