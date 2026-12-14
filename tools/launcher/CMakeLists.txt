@@ -17,6 +17,8 @@ add_executable(KoudelkaLauncher WIN32
     src/store.cpp
     src/install.cpp
     src/lang.cpp
+    src/discscan.cpp
+    ${KOUDELKA_ROOT}/tools/kdtool/disc.c
     res/launcher.rc
     ${UI}/tinyfiledialogs.c
     ${UI}/imgui/imgui.cpp
@@ -25,12 +27,18 @@ add_executable(KoudelkaLauncher WIN32
     ${UI}/imgui/imgui_widgets.cpp
     ${UI}/imgui/backends/imgui_impl_sdl3.cpp
     ${UI}/imgui/backends/imgui_impl_opengl3.cpp)
-target_include_directories(KoudelkaLauncher PRIVATE ${UI}/imgui ${UI})
+target_include_directories(KoudelkaLauncher PRIVATE ${UI}/imgui ${UI} ${KOUDELKA_ROOT}/tools/kdtool)
 target_compile_definitions(KoudelkaLauncher PRIVATE KL_VERSION="${KL_VERSION}" UNICODE _UNICODE)
 target_link_libraries(KoudelkaLauncher PRIVATE SDL3::SDL3-static opengl32 shell32 comdlg32 ole32)
 if(MINGW)
     target_link_options(KoudelkaLauncher PRIVATE -static -static-libgcc -static-libstdc++)
 endif()
+# Leitura de CHD para identificar os discos pelo serial (pagina Discos).
+set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
+set(INSTALL_STATIC_LIBS OFF CACHE BOOL "" FORCE)
+add_subdirectory("${KOUDELKA_ROOT}/third_party/libchdr" libchdr EXCLUDE_FROM_ALL)
+target_link_libraries(KoudelkaLauncher PRIVATE chdr-static)
+target_compile_definitions(KoudelkaLauncher PRIVATE KD_WITH_CHD=1)
 set_target_properties(KoudelkaLauncher PROPERTIES OUTPUT_NAME "Koudelka Launcher")
 
 # git.exe falso do pacote do jogador (ver src/nogit.c).

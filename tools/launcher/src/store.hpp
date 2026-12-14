@@ -58,3 +58,5 @@ MemoryCard read_card(const fs::path& p);
 
 // Lista "discs = [...]" de um game.toml.
 std::vector<std::string> read_disc_list(const fs::path& game_toml);
+// Regrava a lista "discs = [...]" do [game] de um game.toml (o resto fica igual).
+bool write_disc_list(const fs::path& game_toml, const std::vector<std::string>& discs);

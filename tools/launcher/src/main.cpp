@@ -38,6 +38,7 @@
 #include "store.hpp"
 #include "default_cheats.h"
 #include "install.hpp"
+#include "discscan.hpp"
 #include "lang.hpp"
 #include "tinyfiledialogs.h"
 
@@ -349,6 +350,8 @@ struct Cheat { std::string name, codes; bool on = false; };
 static std::vector<Cheat> g_cheats;
 static std::vector<ModPackage> g_packages;
 static std::vector<std::string> g_discs;
+static std::string g_disc_folder;  // pasta escolhida na página Discos (UTF-8)
+static bool d_discs = false;       // g_discs mudou: regravar a lista do game.toml
 static std::vector<MemoryCard> g_cards;
 
 static void load_opt(Opt& o) {
@@ -557,6 +560,41 @@ static std::string hotkey_label(const char* id) {
 // Botão do controle (keybinds.ini [player1]) que já usa esta tecla, ou "".
 static std::string key_conflict(const std::string& combo);
 
+// Caminho guardado no game.toml: relativo à pasta do jogo quando o disco está
+// dentro dela, senão absoluto; sempre com "/" (a barra invertida é escape em TOML).
+static std::string disc_entry(const fs::path& p) {
+    std::error_code ec;
+    fs::path rel = fs::relative(p, g_dir, ec);
+    if (!ec && !rel.empty() && rel.begin()->string() != "..") return rel.generic_u8string();
+    return p.generic_u8string();
+}
+
+// Procura os 4 discos na pasta (pelo serial, qualquer nome) e os usa. Devolve
+// quantos achou; com verbose, mostra o resultado na barra de status.
+static int use_disc_folder(const std::string& folder_u8, bool verbose) {
+    DiscScan s = scan_disc_folder(fs::u8path(folder_u8));
+    if (s.count > 0) {
+        g_disc_folder = fs::u8path(folder_u8).generic_u8string();  // "/": vai entre aspas no launcher.ini
+        for (int i = (int)g_discs.size(); i < 4; ++i) {
+            char def[64];
+            snprintf(def, sizeof def, "disc/Koudelka (USA) (Disc %d).cue", i + 1);
+            g_discs.push_back(def);
+            d_discs = true;
+        }
+        for (int i = 0; i < 4; ++i) {
+            if (s.found[i].empty()) continue;
+            std::string e = disc_entry(s.found[i]);
+            if (e != g_discs[i]) { g_discs[i] = e; d_discs = true; }
+        }
+    }
+    if (verbose) {
+        std::string m = TF("Found %d of 4 discs in this folder.", s.count);
+        if (s.ignored) m += " " + TF("%d other disc image(s) ignored (another game or region).", s.ignored);
+        status(m);
+    }
+    return s.count;
+}
+
 static void load_all() {
     g_settings_existed = g_settings.load(P("settings.toml"));
     TextDoc gt;
@@ -597,6 +635,17 @@ static void load_all() {
 
     g_discs = read_disc_list(game_toml());
     if (g_discs.empty()) g_discs.push_back("disc/Koudelka (USA) (Disc 1).cue");
+    d_discs = false;
+    g_disc_folder = unquote(g_lini.get("launcher", "disc_folder"));
+    // Discos movidos ou renomeados: procura de novo na pasta escolhida.
+    if (!g_disc_folder.empty()) {
+        bool missing = false;
+        for (const auto& d : g_discs) missing |= !fs::exists(g_dir / fs::u8path(d));
+        if (missing && use_disc_folder(g_disc_folder, false) > 0 && d_discs) {
+            write_disc_list(game_toml(), g_discs);
+            d_discs = false;
+        }
+    }
     g_boot_disc = std::clamp(g_boot_disc, 0, (int)g_discs.size() - 1);
     g_packages = scan_mods(P("mods"));
     load_cheats();
@@ -631,6 +680,8 @@ static bool save_all() {
     g_lini.set("launcher", "boot_disc", std::to_string(g_boot_disc));
     g_lini.set("launcher", "backup_saves", g_backup_on_play ? "true" : "false");
     g_lini.set("launcher", "close_on_play", g_close_on_play ? "true" : "false");
+    if (!g_disc_folder.empty()) g_lini.set("launcher", "disc_folder", quote(g_disc_folder));
+    if (d_discs) { ok &= write_disc_list(game_toml(), g_discs); d_discs = false; }
     g_lini.set("launcher", "language", lang_code(lang_get()));
     ok &= g_lini.save(P("launcher.ini"));
     save_cheats();
@@ -836,6 +887,25 @@ static void page_home() {
 
 static void page_discs() {
     heading("Discs", "Koudelka spans 4 discs. Choose which one the game starts from.");
+    para(T("Choose the folder with your disc images. The launcher finds the 4 discs of the US version by their "
+           "serial, whatever the file names (.cue, .chd or .bin)."), MUTED);
+    if (ImGui::Button(T("Choose disc folder..."))) {
+        const char* r = tinyfd_selectFolderDialog(T("Folder with the Koudelka discs"),
+                                                  g_disc_folder.empty() ? nullptr : g_disc_folder.c_str());
+        if (r && *r) {
+            if (use_disc_folder(r, true) > 0 && !save_all()) status(T("Warning: could not save all settings."));
+        }
+    }
+    if (!g_disc_folder.empty()) {
+        ImGui::SameLine();
+        if (ImGui::Button(T("Scan again"))) {
+            if (use_disc_folder(g_disc_folder, true) > 0 && !save_all()) status(T("Warning: could not save all settings."));
+        }
+        ImGui::SameLine();
+        ImGui::AlignTextToFramePadding();
+        ImGui::TextColored(MUTED, "%s", fs::u8path(g_disc_folder).make_preferred().u8string().c_str());
+    }
+    ImGui::Spacing();
     ImGui::BeginChild("discs", ImVec2(0, 0), ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeY);
     static const char* serials[] = {"SLUS-01051", "SLUS-01100", "SLUS-01101", "SLUS-01102"};
     if (ImGui::BeginTable("t", 4, ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerH)) {
@@ -859,7 +929,9 @@ static void page_discs() {
             bool ok = fs::exists(g_dir / fs::u8path(g_discs[i]));
             ImGui::TextColored(ok ? OKC : BADC, "%s", ok ? T("found") : T("missing"));
             ImGui::SameLine();
-            ImGui::TextColored(MUTED, "%s", g_discs[i].c_str());
+            // Só o nome do arquivo (a pasta já aparece acima); o caminho inteiro na dica.
+            ImGui::TextColored(MUTED, "%s", fs::u8path(g_discs[i]).filename().u8string().c_str());
+            if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", fs::u8path(g_discs[i]).make_preferred().u8string().c_str());
         }
         ImGui::EndTable();
     }
@@ -869,7 +941,8 @@ static void page_discs() {
                              "There is no need to close the game. Starting from another disc is only useful to continue a "
                              "save that is already on it."));
     ImGui::Spacing();
-    if (ImGui::Button(T("Open disc folder"))) open_folder((g_dir / fs::u8path(g_discs[0])).parent_path());
+    if (ImGui::Button(T("Open disc folder")))
+        open_folder(g_disc_folder.empty() ? (g_dir / fs::u8path(g_discs[0])).parent_path() : fs::u8path(g_disc_folder));
 }
 
 // Importa um memory card de outro emulador (.mcr/.mcd/.srm/.gme...) para card1 ou card2.
@@ -1600,6 +1673,17 @@ static void page_install() {
         }
         ImGui::PopID();
     }
+    if (ImGui::Button(T("Find the discs in a folder..."))) {
+        const char* r = tinyfd_selectFolderDialog(T("Folder with the Koudelka discs"), nullptr);
+        if (r && *r) {
+            DiscScan s = scan_disc_folder(fs::u8path(r));
+            for (int i = 0; i < 4; ++i)
+                if (!s.found[i].empty()) g_inst_discs[i] = s.found[i].u8string();
+            std::string m = TF("Found %d of 4 discs in this folder.", s.count);
+            if (s.ignored) m += " " + TF("%d other disc image(s) ignored (another game or region).", s.ignored);
+            status(m);
+        }
+    }
     ImGui::Spacing();
     ImGui::Checkbox(T("Delete temporary build files at the end (frees space)"), &g_inst_cleanup);
     ImGui::Spacing();
@@ -1828,6 +1912,19 @@ int main(int argc, char** argv) {
                 }
             if (wargv) LocalFree(wargv);
             return install_prepare(g_dir, d);
+        }
+        // --scan-discs <pasta>: mostra no stdout os discos que a página Discos acharia.
+        if (!strcmp(argv[i], "--scan-discs") && i + 1 < argc) {
+            int wargc = 0;
+            LPWSTR* wargv = CommandLineToArgvW(GetCommandLineW(), &wargc);
+            fs::path dir = wargv && i + 1 < wargc ? fs::path(wargv[i + 1]) : fs::path(argv[i + 1]);
+            if (wargv) LocalFree(wargv);
+            DiscScan s = scan_disc_folder(dir);
+            for (int n = 0; n < 4; ++n)
+                printf("disc %d: %s\n", n + 1, s.found[n].empty() ? "(missing)" : s.found[n].u8string().c_str());
+            printf("found %d, ignored %d\n", s.count, s.ignored);
+            fflush(stdout);
+            return s.count == 4 ? 0 : 1;
         }
         if (!strcmp(argv[i], "--play")) {
             load_all();

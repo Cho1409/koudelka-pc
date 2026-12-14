@@ -79,6 +79,18 @@ const Row kRows[] = {
  "Когда сюжет попросит следующий диск, откройте меню клавишей F10 или Ctrl+L и выберите нужный диск. Закрывать игру не нужно. Начинать с другого диска имеет смысл только для продолжения сохранения, сделанного на нём.",
  "当剧情要求插入下一张光盘时，按 F10 或 Ctrl+L 打开菜单并选择所需光盘，无需关闭游戏。从其他光盘启动只用于继续该光盘上的存档。"},
 {"Open disc folder", "Abrir pasta dos discos", "ディスクフォルダを開く", "Открыть папку дисков", "打开光盘文件夹"},
+{"Choose the folder with your disc images. The launcher finds the 4 discs of the US version by their serial, whatever the file names (.cue, .chd or .bin).",
+ "Escolha a pasta com as imagens dos seus discos. O launcher encontra os 4 discos da versão americana pelo serial, seja qual for o nome dos arquivos (.cue, .chd ou .bin).",
+ "ディスクイメージのフォルダを選んでください。ファイル名に関係なく、シリアル番号で北米版の 4 枚のディスクを見つけます（.cue、.chd、.bin）。",
+ "Выберите папку с образами дисков. Лаунчер найдёт 4 диска американской версии по серийному номеру, как бы ни назывались файлы (.cue, .chd или .bin).",
+ "请选择存放光盘镜像的文件夹。启动器会按编号找到美版的 4 张光盘，与文件名无关（.cue、.chd 或 .bin）。"},
+{"Choose disc folder...", "Escolher pasta dos discos...", "ディスクフォルダを選択...", "Выбрать папку дисков...", "选择光盘文件夹..."},
+{"Folder with the Koudelka discs", "Pasta com os discos do Koudelka", "Koudelka のディスクがあるフォルダ", "Папка с дисками Koudelka", "存放 Koudelka 光盘的文件夹"},
+{"Found %d of 4 discs in this folder.", "%d de 4 discos encontrados nesta pasta.", "このフォルダで 4 枚中 %d 枚のディスクが見つかりました。",
+ "В этой папке найдено дисков: %d из 4.", "在此文件夹中找到 4 张光盘中的 %d 张。"},
+{"%d other disc image(s) ignored (another game or region).", "%d outra(s) imagem(ns) de disco ignorada(s) (outro jogo ou região).",
+ "他のディスクイメージ %d 個を無視しました（別のゲームまたは地域）。", "Пропущено других образов: %d (другая игра или регион).", "已忽略 %d 个其他光盘镜像（其他游戏或地区）。"},
+{"Find the discs in a folder...", "Procurar os discos numa pasta...", "フォルダからディスクを探す...", "Найти диски в папке...", "在文件夹中查找光盘..."},
 
 // ---- saves
 {"Game memory cards (saves folder). Make backups before taking risks.", "Memory cards do jogo (pasta saves). Faça backups antes de arriscar.",
