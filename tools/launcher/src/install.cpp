@@ -200,6 +200,37 @@ bool prepare_disc(const fs::path& dir, int n, const std::string& src_u8, float b
     return (bool)f;
 }
 
+const char* kSerials[4] = {"SLUS-01051", "SLUS-01100", "SLUS-01101", "SLUS-01102"};
+
+// Confere o serial no SYSTEM.CNF do disco já copiado para disc/ (kdtool info
+// lê o .bin da faixa 1). Um disco de outra região é apagado de disc/.
+bool disc_is_usa(const fs::path& dir, int n) {
+    char name[64];
+    snprintf(name, sizeof name, kDiscName, n);
+    fs::path bin;
+    for (const char* suffix : {".bin", " (Track 1).bin"}) {
+        fs::path p = dir / "disc" / (std::string(name) + suffix);
+        if (fs::exists(p)) { bin = p; break; }
+    }
+    if (bin.empty()) return true;  // sem .bin para conferir (não deveria acontecer)
+    // "SLUS-01051" aparece no SYSTEM.CNF como "SLUS_010.51".
+    std::string s = kSerials[n - 1];
+    std::string boot = s.substr(0, 4) + "_" + s.substr(5, 3) + "." + s.substr(8, 2);
+    bool found = false;
+    // Caminho relativo a dir: o kdtool abre arquivos com fopen (página de código ANSI).
+    std::wstring cmd = L"\"" + (dir / "setup" / "kdtool.exe").wstring() + L"\" info \"" +
+                       fs::relative(bin, dir).wstring() + L"\"";
+    int rc = run(cmd, dir, {}, [&](const std::string& l) {
+        if (l.find("BOOT") != std::string::npos && l.find(boot) != std::string::npos) found = true;
+    });
+    if (rc == 0 && found) return true;
+    log_line("Serial esperado " + boot + " não encontrado em " + U8(bin));
+    std::error_code ec;
+    for (const auto& e : fs::directory_iterator(dir / "disc", ec))
+        if (e.path().filename().u8string().rfind(name, 0) == 0) fs::remove(e.path(), ec);
+    return false;
+}
+
 void copy_tree(const fs::path& from, const fs::path& to, bool overwrite) {
     std::error_code ec;
     for (auto it = fs::recursive_directory_iterator(from, ec); it != fs::recursive_directory_iterator(); ++it) {
@@ -236,6 +267,11 @@ void worker(fs::path dir, std::array<std::string, 4> discs, bool cleanup) {
             { std::lock_guard<std::mutex> k(g_mu); g_st.bad_disc = i + 1; }
             return fail(TF("Could not prepare disc %d. See the log.", i + 1));
         }
+        if (!disc_is_usa(dir, i + 1)) {
+            { std::lock_guard<std::mutex> k(g_mu); g_st.bad_disc = i + 1; }
+            return fail(TF("This is not Koudelka (USA) disc %d (%s). Other regions are not supported.",
+                           i + 1, kSerials[i]));
+        }
         ++done;
     }
     set_progress(1);
@@ -251,17 +287,55 @@ void worker(fs::path dir, std::array<std::string, 4> discs, bool cleanup) {
                        L"\"--cmake-arg=-DPSX_SDL_BACKEND=SDL3\" \"--cmake-arg=-DFETCHCONTENT_SOURCE_DIR_PSX_LIBWEBP=" +
                        (setup / "deps" / "libwebp").generic_wstring() + L"\"";
     std::wstring path = (setup / "bin").wstring() + L";" + (tc / "bin").wstring() + L";" + (tc / "python").wstring() + L";C:\\Windows\\System32;C:\\Windows";
+    // O psxrecomp só repassa as linhas "[n/m]" do Ninja quando a compilação
+    // termina, então o progresso vem do disco: objetos (.obj) já gravados em
+    // build/release contra o total de "build ...obj:" do build.ninja.
+    std::atomic<bool> watch_stop{false};
+    std::thread watcher([&watch_stop, bd = src / "build" / "release"] {
+        const auto t0 = fs::file_time_type::clock::now();
+        uintmax_t ninja_size = 0;
+        int total = 0;
+        while (!watch_stop) {
+            for (int i = 0; i < 20 && !watch_stop; ++i) Sleep(100);
+            std::error_code ec;
+            uintmax_t sz = fs::file_size(bd / "build.ninja", ec);
+            if (!ec && sz != ninja_size) {
+                ninja_size = sz;
+                std::ifstream f(bd / "build.ninja");
+                std::string line;
+                int n = 0;
+                while (std::getline(f, line))
+                    if (line.rfind("build ", 0) == 0) {
+                        size_t colon = line.find(".obj:");
+                        if (colon != std::string::npos) ++n;
+                    }
+                total = n;
+            }
+            if (total <= 0) continue;
+            int done = 0;
+            for (auto it = fs::recursive_directory_iterator(bd, ec); !ec && it != fs::recursive_directory_iterator();
+                 it.increment(ec)) {
+                if (!it->is_regular_file(ec) || it->path().extension() != ".obj") continue;
+                if (it->last_write_time(ec) >= t0) ++done;
+            }
+            done = std::min(done, total);
+            set_progress(std::min(0.99f, 0.1f + 0.9f * done / total), TF("Compiling: %d of %d files", done, total));
+        }
+    });
     int rc = run(cmd, src,
                  {{L"PSXRECOMP_TOOLCHAIN_DIR", tc.wstring()}, {L"PATH", path},
-                  {L"PYTHONHOME", L""}, {L"PYTHONPATH", L""}, {L"PYTHONUTF8", L"1"}},
+                  {L"PYTHONHOME", L""}, {L"PYTHONPATH", L""}, {L"PYTHONUTF8", L"1"}, {L"PYTHONUNBUFFERED", L"1"}},
                  [](const std::string& l) {
-                     // Ninja: "[12/345] ..." vira a barra de progresso.
-                     int a, b;
-                     if (l.size() > 2 && l[0] == '[' && sscanf(l.c_str(), "[%d/%d]", &a, &b) == 2 && b > 0)
-                         set_progress((float)a / b, TF("Compiling: %d of %d files", a, b));
-                     else if (l.find("recompil") != std::string::npos || l.find("codegen") != std::string::npos)
-                         set_progress(0, T("Translating the game's code to C..."));
+                     // Só o texto da fase de tradução; os números vêm do watcher acima.
+                     // Linhas "[n/m]" e avisos que citam psxrecomp/recompiler chegam
+                     // depois e são ignorados.
+                     if (l.size() > 2 && l[0] == '[') return;
+                     if (install_status().progress < 0.1f &&
+                         (l.find("recompil") != std::string::npos || l.find("codegen") != std::string::npos))
+                         set_progress(0.05f, T("Translating the game's code to C..."));
                  });
+    watch_stop = true;
+    watcher.join();
     if (g_cancel) return fail("");
     fs::path out = src / "build" / "release";
     if (rc != 0 || !fs::exists(out / "Koudelka.exe"))
@@ -417,7 +491,8 @@ int install_prepare(const fs::path& dir, std::array<std::string, 4> discs) {
     InstallStatus st = install_status();
     if (!st.ok) {
         size_t from = st.tail.size() > 8 ? st.tail.size() - 8 : 0;
-        for (size_t i = from; i < st.tail.size(); ++i) out(st.tail[i]);
+        if (!st.bad_disc)  // disco recusado: a mensagem basta, sem a listagem do kdtool
+            for (size_t i = from; i < st.tail.size(); ++i) out(st.tail[i]);
         if (st.bad_disc) {
             out("wrong-input disc" + std::to_string(st.bad_disc) + " " + st.error);
         } else {
