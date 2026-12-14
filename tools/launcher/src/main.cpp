@@ -746,7 +746,7 @@ static void page_home() {
     ImGui::TextColored(GOLD, "Koudelka");
     ImGui::PopFont();
     ImGui::PushFont(F_bold);
-    ImGui::TextColored(PARCH, T("Wales, 1898. The Nemeton monastery keeps its dead."));
+    ImGui::TextColored(PARCH, "%s", T("Wales, 1898. The Nemeton monastery keeps its dead."));
     ImGui::PopFont();
     ImGui::Dummy(ImVec2(0, 8));
     ornament(420);
