@@ -319,6 +319,10 @@ static Opt C_dither{"video", "dithering", false, {"off", "on", "fine"}, {"Off", 
 static Opt C_crt{"video", "crt_filter", false, {"raw", "crt", "composite", "trinitron"},
     {"Off", "CRT TV", "Composite", "Trinitron"}};
 static Opt C_scan{"video", "scanlines", true, {"false", "true"}, {"Off", "On"}};
+static Opt C_aa{"video", "antialiasing_mode", false, {"off", "fxaa", "fxaa_hq"}, {"Off", "FXAA", "FXAA (high quality)"}};
+static Opt C_lod{"video", "texture_lod", false, {"off", "mipmap"}, {"Off", "On"}};
+static Opt C_aniso{"video", "anisotropic_filtering", true, {"1", "2", "4", "8", "16"}, {"Off", "2x", "4x", "8x", "16x"}};
+static Opt C_chroma{"video", "fmv_chroma_smoothing", true, {"false", "true"}, {"Off", "On"}};
 static Opt C_audio{"audio", "spu_hq", true, {"false", "true"}, {"Off", "On"}};
 static Opt C_rewind{"video", "rewind", true, {"false", "true"}, {"Off", "On"}};
 static Opt C_rw_depth{"video", "rewind_depth", true, {"50", "100", "150", "200"}, {"50 steps", "100 steps", "150 steps", "200 steps"}};
@@ -326,7 +330,7 @@ static Opt C_rw_step{"video", "rewind_interval", true, {"1", "4", "8", "12", "15
     {"Every frame", "Every 4 frames", "Every 8 frames", "Every 12 frames", "Every 15 frames"}};
 static Opt C_ff_speed{"hotkeys", "fast_forward_speed", true, {"2", "3", "4", "5"}, {"2x", "3x", "4x", "5x"}};
 static Opt C_ff_mode{"hotkeys", "fast_forward_mode", false, {"hold", "toggle"}, {"Hold the key", "Press to turn on and off"}};
-static Opt* g_opts[] = {&C_ires, &C_geom, &C_persp, &C_smooth, &C_texf, &C_fmv, &C_dither, &C_crt, &C_scan, &C_audio,
+static Opt* g_opts[] = {&C_ires, &C_geom, &C_persp, &C_smooth, &C_texf, &C_fmv, &C_dither, &C_crt, &C_scan, &C_aa, &C_lod, &C_aniso, &C_chroma, &C_audio,
                         &C_rewind, &C_rw_depth, &C_rw_step, &C_ff_speed, &C_ff_mode};
 
 struct Setting { const char* section; const char* key; bool changed = false; };
@@ -994,6 +998,12 @@ static void states_section() {
     para(TF("A save state stores the exact moment, anywhere in the game: %s saves, %s loads, %s opens the slots. "
             "Use memory card saves for your real progress: a state may not load after the game is rebuilt or updated.",
             hotkey_label("QuickSave").c_str(), hotkey_label("QuickLoad").c_str(), hotkey_label("SaveStateMenu").c_str()).c_str(), MUTED);
+    section("Rewind");
+    para(TF("Rewind takes the game back a few seconds, for example after a bad move in battle. While playing, hold %s: "
+            "the game runs backwards while the key is held, and play goes on from that moment when you let go. "
+            "Turn it on below first (it is off by default). How far back it goes depends on the buffer and capture "
+            "settings; the default is about the last 12 seconds.",
+            hotkey_label("Rewind").c_str()).c_str(), MUTED);
     label("Rewind");
     combo_choice("##rw", C_rewind);
     help("Keeps the last moments in memory: hold the Rewind key to go back in time. Uses some extra memory and CPU.");
@@ -1163,8 +1173,13 @@ static void preset(int level) {
     C_scan.sel = 0;
     C_smooth.sel = level ? 1 : 0;
     C_texf.sel = level == 2 ? 2 : 0;
-    C_fmv.sel = level ? 1 : 0;
-    for (auto* c : {&C_ires, &C_geom, &C_persp, &C_crt, &C_scan, &C_smooth, &C_texf, &C_fmv}) c->changed = true;
+    C_fmv.sel = level == 2 ? 3 : level;
+    C_aa.sel = level;              // off, FXAA, FXAA HQ
+    C_lod.sel = level == 2 ? 1 : 0;
+    C_aniso.sel = level == 2 ? 4 : 0;
+    C_chroma.sel = level ? 1 : 0;
+    for (auto* c : {&C_ires, &C_geom, &C_persp, &C_crt, &C_scan, &C_smooth, &C_texf, &C_fmv, &C_aa, &C_lod, &C_aniso, &C_chroma})
+        c->changed = true;
 }
 
 static void page_video() {
@@ -1202,8 +1217,20 @@ static void page_video() {
     combo_choice("##sm", C_smooth);
     label("Texture filter");
     combo_choice("##tf", C_texf);
+    label("Anti-aliasing");
+    combo_choice("##aa", C_aa);
+    help("Smooths the jagged edges of the 3D models. OpenGL only.");
+    label("Texture mipmaps");
+    combo_choice("##lod", C_lod);
+    help("Removes the shimmer of distant 3D textures at high resolutions. OpenGL only.");
+    label("Anisotropic filtering");
+    combo_choice("##aniso", C_aniso);
+    help("Keeps floors and walls seen at an angle sharp. Needs texture mipmaps.");
     label("Video filter (FMV)");
     combo_choice("##fmv", C_fmv);
+    label("Video color smoothing (FMV)");
+    combo_choice("##chroma", C_chroma);
+    help("Removes the color blocks around edges in the movies. OpenGL only.");
     label("Dithering");
     combo_choice("##dith", C_dither);
     help("The PS1 uses a dot pattern to simulate more colors. Fine makes the pattern less visible at high resolutions.");
