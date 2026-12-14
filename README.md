@@ -80,7 +80,7 @@ Everything stays in the game folder.
 | Graphics | Renderer, window, internal resolution, filters, presets |
 | Sound | Volume and enhanced audio |
 | Controls | Keyboard and controller remapping |
-| Cheats | GameShark / Action Replay codes (stored; not applied yet) |
+| Cheats | GameShark / Action Replay codes for the US version, applied in game |
 | Mods | Mod packages |
 | About | The project, versions, folders and credits |
 
@@ -90,7 +90,7 @@ The language selector is at the bottom of the sidebar.
 
 ## Known issues
 
-- Cheats are saved but not applied to the game yet: that needs a memory mod.
+- Cheats apply from the next game start. Codes that rewrite game code only work when the build has an equivalent for them (Infinite Items & Ammo and Stop Game Timer do); the rest are skipped.
 - Swapping discs before the game has started (BIOS screen) restarts the game with the chosen disc instead of opening the lid, because the console BIOS stops on a lid opening while it reads the disc.
 - Windows SmartScreen may warn about the unsigned launcher. Choose "More info" and "Run anyway".
 

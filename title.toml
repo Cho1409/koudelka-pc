@@ -3,3 +3,5 @@
 static_overlays = true
 # Ícone do exe (gerado por tools/launcher/make_icon.py).
 icon = "packaging/icon/koudelka.ico"
+# Código próprio do jogo compilado no exe (motor de cheats).
+hook_sources = ["src/cheats.c"]
