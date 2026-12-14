@@ -994,6 +994,12 @@ static void states_section() {
     para(TF("A save state stores the exact moment, anywhere in the game: %s saves, %s loads, %s opens the slots. "
             "Use memory card saves for your real progress: a state may not load after the game is rebuilt or updated.",
             hotkey_label("QuickSave").c_str(), hotkey_label("QuickLoad").c_str(), hotkey_label("SaveStateMenu").c_str()).c_str(), MUTED);
+    section("Rewind");
+    para(TF("Rewind takes the game back a few seconds, for example after a bad move in battle. While playing, hold %s: "
+            "the game runs backwards while the key is held, and play goes on from that moment when you let go. "
+            "Turn it on below first (it is off by default). How far back it goes depends on the buffer and capture "
+            "settings; the default is about the last 12 seconds.",
+            hotkey_label("Rewind").c_str()).c_str(), MUTED);
     label("Rewind");
     combo_choice("##rw", C_rewind);
     help("Keeps the last moments in memory: hold the Rewind key to go back in time. Uses some extra memory and CPU.");
