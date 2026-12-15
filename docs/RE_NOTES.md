@@ -295,6 +295,14 @@ disco 1.
 - Todas testadas até a primeira batalha vencida, 99,986% a 99,99% nativo.
   Europe: título no quadro 900, instalação pelo launcher testada. As faixas azuis do quadro 300 são da animação da
   Infogrames.
+- 60 fps: o relógio de pose é o mesmo na USA e no Japão (testado no Japão). Nas
+  versões PAL ele devolve `(contador & ~1) * 6 / 5` (máscara em v1, palavra
+  `0x2403FFFE` em +0x2C) para seguir a linha do tempo de 60 Hz; o plugin devolve
+  `contador * 6 / 5` (50 poses por segundo). Ainda não testado em jogo.
+- Pacotes HD: cenários PAL funcionam (288 vistas, mesmos nomes da USA). Vídeos
+  PAL (320x256, 12,5 fps) ainda não: `fmv.c` exige altura 240, `fmv_pack.c` e o
+  `hdpacks.cpp` fixam 320x240 a 15 fps; o launcher recusa vídeos HD nas versões
+  europeias com uma mensagem.
 - O primeiro inimigo pode subir os próprios atributos na luta (HP máximo 256
   para 289, nas duas versões): o evento de chefe usa o HP máximo de quando a
   unidade foi vista pela primeira vez.

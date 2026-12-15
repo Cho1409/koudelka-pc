@@ -647,6 +647,13 @@ void Job::build(const std::vector<std::string>& discs) {
         selected.emplace_back(i + 1, image);
     }
     if (selected.empty()) throw Error(T("No discs found. Check the Discs page."));
+    // Os filmes PAL (Europe, France, Germany, Italy, Spain) são 320x256 a
+    // 12,5 fps; o kdtool e o pacote fmv_hd só tratam 320x240 a 15 fps por ora.
+    if (options.task == Task::Movies) {
+        const int region = region_by_serial(disc_serial(selected.front().second));
+        if (region >= 1 && region <= 5)
+            throw Error(T("HD movies are not available for the European releases yet. HD backgrounds work."));
+    }
     disc_count = (int)selected.size();
     bool matched = false;
     for (const auto& [number, image] : selected) {
