@@ -1,5 +1,7 @@
-// Identifica os discos do Koudelka (USA) pelo serial do SYSTEM.CNF, com qualquer
+// Identifica os discos do Koudelka pelo serial do SYSTEM.CNF, com qualquer
 // nome de arquivo (.cue, .chd, .bin ou .iso). Usa o leitor de disco do kdtool.
+// Cada versão (USA, Europe, France, Germany, Italy, Spain, Japan) é uma build
+// à parte: a mesma tabela está em tools/region.py e em regions/<id>/.
 #pragma once
 #include <array>
 #include <filesystem>

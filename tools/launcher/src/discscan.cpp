@@ -92,19 +92,43 @@ std::string disc_serial(const fs::path& image) {
     return serial;
 }
 
-int koudelka_disc_number(const std::string& serial) {
-    static const char* k[4] = {"SLUS-01051", "SLUS-01100", "SLUS-01101", "SLUS-01102"};
-    for (int i = 0; i < 4; ++i)
-        if (serial == k[i]) return i + 1;
-    return 0;
+const KoudelkaRegion kRegions[kRegionCount] = {
+    {"usa", "USA", {"SLUS-01051", "SLUS-01100", "SLUS-01101", "SLUS-01102"}},
+    {"europe", "Europe", {"SLES-02897", "SLES-12897", "SLES-22897", "SLES-32897"}},
+    {"france", "France", {"SLES-02898", "SLES-12898", "SLES-22898", "SLES-32898"}},
+    {"germany", "Germany", {"SLES-02899", "SLES-12899", "SLES-22899", "SLES-32899"}},
+    {"italy", "Italy", {"SLES-02900", "SLES-12900", "SLES-22900", "SLES-32900"}},
+    {"spain", "Spain", {"SLES-02901", "SLES-12901", "SLES-22901", "SLES-32901"}},
+    {"japan", "Japan", {"SLPS-02460", "SLPS-02461", "SLPS-02462", "SLPS-02463"}},
+};
+
+int region_by_id(const std::string& id) {
+    for (int r = 0; r < kRegionCount; ++r)
+        if (id == kRegions[r].id) return r;
+    return -1;
 }
 
+int region_by_serial(const std::string& serial) {
+    int r = -1;
+    koudelka_disc_number(serial, &r);
+    return r;
+}
+
+int koudelka_disc_number(const std::string& serial, int* region) {
+    for (int r = 0; r < kRegionCount; ++r)
+        for (int i = 0; i < 4; ++i)
+            if (serial == kRegions[r].serials[i]) {
+                if (region) *region = r;
+                return i + 1;
+            }
+    return 0;
+}
 static int rank(const fs::path& p) {
     std::string e = lower(p.extension().string());
     return e == ".cue" ? 3 : e == ".chd" ? 2 : (e == ".bin" || e == ".iso" || e == ".img") ? 1 : 0;
 }
 
-DiscScan scan_disc_folder(const fs::path& dir) {
+DiscScan scan_disc_folder(const fs::path& dir, int want_region) {
     DiscScan r;
     std::error_code ec;
     std::vector<fs::path> files;
@@ -125,14 +149,30 @@ DiscScan scan_disc_folder(const fs::path& dir) {
         int ra = rank(a), rb = rank(b);
         return ra != rb ? ra > rb : a < b;
     });
+    std::array<std::array<fs::path, 4>, kRegionCount> found;
+    std::array<int, kRegionCount> count{};
+    int foreign = 0;  // imagens de PS1 que não são Koudelka
     for (const auto& f : files) {
         if (rank(f) == 1 && std::find(tracks.begin(), tracks.end(), fs::weakly_canonical(f, ec)) != tracks.end())
             continue;
         std::string s = disc_serial(f);
         if (s.empty()) continue;
-        int n = koudelka_disc_number(s);
-        if (n == 0) { ++r.ignored; continue; }
-        if (r.found[n - 1].empty()) { r.found[n - 1] = f; ++r.count; }
+        int reg = -1;
+        int n = koudelka_disc_number(s, &reg);
+        if (n == 0) { ++foreign; continue; }
+        if (found[reg][n - 1].empty()) { found[reg][n - 1] = f; ++count[reg]; }
     }
+    int best = want_region;
+    if (best < 0 || best >= kRegionCount) {
+        best = 0;
+        for (int k = 1; k < kRegionCount; ++k)
+            if (count[k] > count[best]) best = k;
+    }
+    r.region = best;
+    r.found = found[best];
+    r.count = count[best];
+    r.ignored = foreign;
+    for (int k = 0; k < kRegionCount; ++k)
+        if (k != best) r.ignored += count[k];
     return r;
 }

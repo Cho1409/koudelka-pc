@@ -4,6 +4,7 @@
 #include "install.hpp"
 #include "store.hpp"
 #include "lang.hpp"
+#include "discscan.hpp"
 
 #include <atomic>
 #include <cstdio>
@@ -26,7 +27,15 @@ HANDLE g_child = nullptr;
 std::ofstream g_log;
 std::thread g_thread;
 
-const char* kDiscName = "Koudelka (USA) (Disc %d)";
+// Versão dos discos que está sendo instalada (índice em kRegions).
+int g_region = 0;
+
+// Nome da cópia em disc/: "Koudelka (Europe) (Disc 2)", como o game.toml da versão espera.
+std::string disc_name(int region, int n) {
+    char name[64];
+    snprintf(name, sizeof name, "Koudelka (%s) (Disc %d)", kRegions[region].name, n);
+    return name;
+}
 
 void log_line(const std::string& l) {
     std::lock_guard<std::mutex> k(g_mu);
@@ -135,11 +144,10 @@ bool copy_big(const fs::path& from, const fs::path& to, float base, float span) 
     return CopyFileExW(from.wstring().c_str(), to.wstring().c_str(), copy_progress, &c, &cancel, 0) != 0;
 }
 
-// Leva um disco (.cue, .bin ou .chd) para disc/Koudelka (USA) (Disc N).cue.
+// Leva um disco (.cue, .bin ou .chd) para disc/Koudelka (<versão>) (Disc N).cue.
 bool prepare_disc(const fs::path& dir, int n, const std::string& src_u8, float base, float span) {
     fs::path src = fs::u8path(src_u8);
-    char name[64];
-    snprintf(name, sizeof name, kDiscName, n);
+    const std::string name = disc_name(g_region, n);
     fs::path out = dir / "disc";
     std::error_code ec;
     fs::create_directories(out, ec);
@@ -181,7 +189,7 @@ bool prepare_disc(const fs::path& dir, int n, const std::string& src_u8, float b
     size_t k = 0;
     for (auto& l : cue_lines) {
         if (l.rfind("@FILE", 0) == 0) {
-            std::string bn = std::string(name) + (bins.size() > 1 ? " (Track " + std::to_string(k + 1) + ")" : "") + ".bin";
+            std::string bn = name + (bins.size() > 1 ? " (Track " + std::to_string(k + 1) + ")" : "") + ".bin";
             fs::path dst = out / fs::u8path(bn);
             set_progress(base, TF("Copying disc %d...", n));
             if (!fs::equivalent(bins[k], dst, ec) &&
@@ -200,35 +208,21 @@ bool prepare_disc(const fs::path& dir, int n, const std::string& src_u8, float b
     return (bool)f;
 }
 
-const char* kSerials[4] = {"SLUS-01051", "SLUS-01100", "SLUS-01101", "SLUS-01102"};
-
-// Confere o serial no SYSTEM.CNF do disco já copiado para disc/ (kdtool info
-// lê o .bin da faixa 1). Um disco de outra região é apagado de disc/.
-bool disc_is_usa(const fs::path& dir, int n) {
-    char name[64];
-    snprintf(name, sizeof name, kDiscName, n);
-    fs::path bin;
-    for (const char* suffix : {".bin", " (Track 1).bin"}) {
-        fs::path p = dir / "disc" / (std::string(name) + suffix);
-        if (fs::exists(p)) { bin = p; break; }
-    }
-    if (bin.empty()) return true;  // sem .bin para conferir (não deveria acontecer)
-    // "SLUS-01051" aparece no SYSTEM.CNF como "SLUS_010.51".
-    std::string s = kSerials[n - 1];
-    std::string boot = s.substr(0, 4) + "_" + s.substr(5, 3) + "." + s.substr(8, 2);
-    bool found = false;
-    // Caminho relativo a dir: o kdtool abre arquivos com fopen (página de código ANSI).
-    std::wstring cmd = L"\"" + (dir / "setup" / "kdtool.exe").wstring() + L"\" info \"" +
-                       fs::relative(bin, dir).wstring() + L"\"";
-    int rc = run(cmd, dir, {}, [&](const std::string& l) {
-        if (l.find("BOOT") != std::string::npos && l.find(boot) != std::string::npos) found = true;
-    });
-    if (rc == 0 && found) return true;
-    log_line("Serial esperado " + boot + " não encontrado em " + U8(bin));
+// Copia regions/<id>/ por cima da configuração da raiz do código (o mesmo que
+// tools/region.py): o psxrecomp lê game.toml, aot/overlays.json e as seeds de
+// lugares fixos e compila uma versão por vez.
+bool stage_region(const fs::path& src, int region) {
     std::error_code ec;
-    for (const auto& e : fs::directory_iterator(dir / "disc", ec))
-        if (e.path().filename().u8string().rfind(name, 0) == 0) fs::remove(e.path(), ec);
-    return false;
+    const fs::path from = src / "regions" / kRegions[region].id;
+    for (const char* rel : {"game.toml", "aot/overlays.json", "seeds/ghidra_funcs.txt"}) {
+        fs::copy_file(from / rel, src / rel, fs::copy_options::overwrite_existing, ec);
+        if (ec) {
+            log_line("Falha ao copiar " + U8(from / rel) + ": " + ec.message());
+            return false;
+        }
+    }
+    log_line(std::string("Versão: ") + kRegions[region].name + " (" + kRegions[region].serials[0] + ")");
+    return true;
 }
 
 void copy_tree(const fs::path& from, const fs::path& to, bool overwrite) {
@@ -255,8 +249,25 @@ void worker(fs::path dir, std::array<std::string, 4> discs, bool cleanup) {
     };
     fs::path setup = dir / "setup", src = setup / "source", tc = setup / "toolchain";
 
-    // 1. Discos
+    // 1. Discos. O serial do disco 1 diz a versão; os outros têm de ser da mesma.
     set_step(0, T("Preparing the discs..."));
+    for (int i = 0; i < 4; ++i) {
+        if (discs[i].empty()) continue;
+        int region = -1;
+        const int n = koudelka_disc_number(disc_serial(fs::u8path(discs[i])), &region);
+        if (i == 0) {
+            if (n != 1) {
+                { std::lock_guard<std::mutex> k(g_mu); g_st.bad_disc = 1; }
+                return fail(T("This is not disc 1 of Koudelka (USA, Europe, France, Germany, Italy, Spain or Japan)."));
+            }
+            g_region = region;
+        } else if (n != i + 1 || region != g_region) {
+            { std::lock_guard<std::mutex> k(g_mu); g_st.bad_disc = i + 1; }
+            return fail(TF("This is not disc %d of Koudelka (%s), the release of disc 1. It should be %s.", i + 1,
+                           kRegions[g_region].name, kRegions[g_region].serials[i]));
+        }
+    }
+    log_line(std::string("Discos da versão ") + kRegions[g_region].name);
     int count = 0;
     for (auto& d : discs) count += !d.empty();
     int done = 0;
@@ -267,20 +278,15 @@ void worker(fs::path dir, std::array<std::string, 4> discs, bool cleanup) {
             { std::lock_guard<std::mutex> k(g_mu); g_st.bad_disc = i + 1; }
             return fail(TF("Could not prepare disc %d. See the log.", i + 1));
         }
-        if (!disc_is_usa(dir, i + 1)) {
-            { std::lock_guard<std::mutex> k(g_mu); g_st.bad_disc = i + 1; }
-            return fail(TF("This is not Koudelka (USA) disc %d (%s). Other regions are not supported.",
-                           i + 1, kSerials[i]));
-        }
         ++done;
     }
     set_progress(1);
 
     // 2. Recompilar (título -> C -> exe), tudo com o compilador do pacote.
     set_step(1, T("Reading the disc and translating the game's code to C..."));
-    char d1[64];
-    snprintf(d1, sizeof d1, kDiscName, 1);
-    fs::path disc1 = dir / "disc" / (std::string(d1) + ".cue");
+    if (!stage_region(src, g_region))
+        return fail(T("The setup files are incomplete. Reinstall Koudelka PC."));
+    fs::path disc1 = dir / "disc" / (disc_name(g_region, 1) + ".cue");
     std::wstring py = (tc / "python" / "python.exe").wstring();
     std::wstring cmd = L"\"" + py + L"\" psxrecomp\\tools\\title.py build --project-root . --mode release --disc \"" +
                        disc1.wstring() + L"\" \"--cmake-arg=-DPSXRECOMP_BIOS_STEMS=OpenBIOS\" "
@@ -434,10 +440,8 @@ void out(const std::string& s) {
     FlushFileBuffers(h);
 }
 
-std::string disc_cue(const fs::path& dir, int n) {
-    char name[64];
-    snprintf(name, sizeof name, kDiscName, n);
-    return U8(dir / "disc" / (std::string(name) + ".cue"));
+std::string disc_cue(const fs::path& dir, int region, int n) {
+    return U8(dir / "disc" / (disc_name(region, n) + ".cue"));
 }
 
 }  // namespace
@@ -452,15 +456,23 @@ int install_prepare(const fs::path& dir, std::array<std::string, 4> discs) {
     for (auto& d : discs) any |= !d.empty();
     if (!any) {
         TextDoc st;
-        if (fs::exists(dir / "KoudelkaPC.exe") && st.load(stamp) && !st.lines.empty() && trim(st.lines[0]) == want) {
+        const bool stamped = st.load(stamp);
+        if (fs::exists(dir / "KoudelkaPC.exe") && stamped && !st.lines.empty() && trim(st.lines[0]) == want) {
             out("progress 1 Already built");
             return 0;
         }
-        // Sem disco escolhido (keeps_copy): recompila a partir da cópia em disc/.
+        // Sem disco escolhido (keeps_copy): recompila a partir da cópia em disc/,
+        // da versão da última build (linha "region" da marca) ou da primeira achada.
+        int region = -1;
+        for (const auto& l : st.lines)
+            if (trim(l).rfind("region ", 0) == 0) region = region_by_id(trim(l).substr(7));
+        for (int r = 0; region < 0 && r < kRegionCount; ++r)
+            if (fs::exists(fs::u8path(disc_cue(dir, r, 1)))) region = r;
+        if (region < 0) region = 0;
         for (int n = 1; n <= 4; ++n)
-            if (fs::exists(fs::u8path(disc_cue(dir, n)))) discs[n - 1] = disc_cue(dir, n);
+            if (fs::exists(fs::u8path(disc_cue(dir, region, n)))) discs[n - 1] = disc_cue(dir, region, n);
         if (discs[0].empty()) {
-            out("wrong-input disc1 Pick your Koudelka (USA) Disc 1 (.cue, .chd or .bin).");
+            out("wrong-input disc1 Pick your Koudelka Disc 1 (.cue, .chd or .bin).");
             return 1;
         }
     }
@@ -503,7 +515,7 @@ int install_prepare(const fs::path& dir, std::array<std::string, 4> discs) {
         return 1;
     }
     std::ofstream f(stamp, std::ios::trunc);
-    f << want << "\n";
+    f << want << "\n" << "region " << kRegions[g_region].id << "\n";
     f.close();
     if (!f) {
         out("Could not write " + U8(stamp));
