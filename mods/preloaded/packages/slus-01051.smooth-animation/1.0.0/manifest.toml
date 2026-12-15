@@ -1,0 +1,20 @@
+format_version = 5
+id = "slus-01051.smooth-animation"
+version = "1.0.0"
+name = "60 FPS Animation"
+resolver = "declarative"
+save_compatibility = "shared"
+
+[[target]]
+game_id = "SLUS-01051"
+
+[[feature]]
+id = "smooth-animation"
+name = "60 FPS Character Animation"
+description = "Characters and monsters animate at 60 fps instead of 30 in exploration and battle. Game speed is unchanged. Real-time cutscenes and movies keep their recorded frame rate."
+group = "Visual"
+default_enabled = false
+
+[[plugin]]
+feature = "smooth-animation"
+id = "slus-01051.smooth-animation"

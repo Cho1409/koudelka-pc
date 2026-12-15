@@ -1203,6 +1203,18 @@ static void page_video() {
     label("Vertical sync");
     combo_int("##vs", &s_vsync, {"Off", "On", "VRR (G-Sync / FreeSync)"}, &d_vsync);
 
+    section("Motion");
+    label("Character animation");
+    {
+        // Pacote slus-01051.smooth-animation (src/smooth_animation.c), guardado em mods/state.toml.
+        bool found = false;
+        int anim = g_mods.get_enabled("slus-01051.smooth-animation", "smooth-animation", &found) ? 1 : 0;
+        bool dirty = false;
+        combo_int("##anim", &anim, {"30 fps (original)", "60 fps"}, &dirty);
+        if (dirty) g_mods.set_enabled("slus-01051.smooth-animation", "smooth-animation", anim == 1);
+    }
+    help("Characters and monsters move at 60 fps in exploration and battle. The game speed does not change. Real-time cutscenes and movies keep their recorded frame rate.");
+
     section("Image");
     label("Internal resolution");
     combo_choice("##ires", C_ires);
