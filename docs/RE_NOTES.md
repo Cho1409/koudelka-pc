@@ -229,6 +229,44 @@ Execução sem janela por 5.400 frames (90 s), capturando a cada 300:
   módulo pelo servidor de debug), `xref.py` (disassembly e referências num dump).
   O exe de debug roda sem janela com `--hidden-window`.
 
+## Outras versões (Europe, France, Germany, Italy, Spain, Japan)
+
+Análise dos 24 discos (2026-12-15). Cada versão tem um EXE só, igual nos seus
+4 discos; seriais em `tools/region.py`. A configuração de cada uma fica em
+`regions/<id>/` (`game.toml`, `aot/overlays.json`, seeds) e `python
+tools/region.py <id>` a copia por cima da raiz (a raiz commitada é a USA; o
+`check_repo.py` confere). O launcher faz o mesmo na instalação, pelo serial do
+disco 1.
+
+| Versão | Entrada | text_size | Overlays | EFFECT |
+|---|---|---|---|---|
+| USA SLUS-01051 | 0x800A0A20 | 0xA5000 | 0x800B6DF0 | 0x800D5DAC |
+| Europe SLES-02897 | 0x800A0DFC | 0xA5800 | 0x800B71D0 | 0x800D6218 |
+| France SLES-02898 | 0x800A0D7C | 0xA5800 | 0x800B7140 | 0x800D6220 |
+| Germany SLES-02899 | 0x800A0E5C | 0xA5800 | 0x800B7228 | 0x800D62EC |
+| Italy SLES-02900 | 0x800A0E44 | 0xA5800 | 0x800B7208 | 0x800D62CC |
+| Spain SLES-02901 | 0x800A0E98 | 0xA5800 | 0x800B7278 | 0x800D6358 |
+| Japan SLPS-02460 | 0x8009F4E4 | 0xA4000 | 0x800B59F0 | 0x800D4B24 |
+
+- Endereços de código (stores dos cheats, relógio de pose, contador de VBlank,
+  último seek) achados casando o código da USA por padrão de instrução (opcode
+  e registradores, sem imediatos): `src/koudelka_region.h`. Os plugins
+  descobrem a versão pelas duas instruções de store na RAM.
+- Heap: só vale com `ram_checked`. Europe conferida na primeira batalha: nível
+  0x801CE02B/0x801CFA2B/0x801D142B, EXP 0x801CE100/0x801CFB00/0x801D1500, HP da
+  Koudelka 0x801D13C4, tag de unidade 0x80017AF0; flags de história iguais às da
+  USA. No Japão o timer fica em +0x174 (USA +0x1C4): a estrutura muda.
+- Dados: BDT, BGM, EFFECT, EVTSOUND, MODEL, MOTION, MGS iguais em todas. Nos
+  MDT a imagem do cenário (seções 0 e 1) é idêntica; mudam só script e texto.
+  FMVs PAL: 320x256 a 12,5 fps, SC00 dividida em SC00/SC00A/SC00B. Japão: SC01
+  e SC02 iguais às da USA.
+- Europe testada: 99,99% nativo, título no quadro 900, primeira batalha
+  vencida, conquistas ligadas. As faixas azuis do quadro 300 são da animação da
+  Infogrames.
+- O primeiro inimigo pode subir os próprios atributos na luta (HP máximo 256
+  para 289, nas duas versões): o evento de chefe usa o HP máximo de quando a
+  unidade foi vista pela primeira vez.
+
 ## Memory card e jogo além da abertura
 
 - Cartões em `card1.mcd`/`card2.mcd` (128 KB, formato padrão) na pasta do

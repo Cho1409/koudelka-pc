@@ -320,6 +320,13 @@ static void ka_check_movie(void)
 /* ---- Battles ---------------------------------------------------------- */
 
 /* Strongest enemy (by max HP) on the heap, and how many still have HP. */
+/* Each unit counts with the max HP it had when first seen in the battle: an
+ * enemy can raise its own stats during the fight (the first one goes from 256
+ * to 289), which would change the event the list maps. */
+#define KA_MAX_UNITS 32
+static uint32_t s_unit_addr[KA_MAX_UNITS];
+static int s_units;
+
 static void ka_scan_enemies(void)
 {
     int alive = 0;
@@ -327,8 +334,12 @@ static void ka_scan_enemies(void)
         if (psx_mod_read_word(a) != KA_UNIT_TAG) continue;
         const uint32_t hp = psx_mod_read_half(a + 0x14), max = psx_mod_read_half(a + 0x16);
         if (max == 0 || hp > max) continue;
-        if (max > s_enemy_max_hp) s_enemy_max_hp = max;
         if (hp > 0) ++alive;
+        int seen = 0;
+        for (int i = 0; i < s_units && !seen; ++i) seen = s_unit_addr[i] == a;
+        if (seen || s_units >= KA_MAX_UNITS) continue;
+        s_unit_addr[s_units++] = a;
+        if (max > s_enemy_max_hp) s_enemy_max_hp = max;
     }
     s_enemies_alive = alive;
 }
@@ -366,6 +377,7 @@ static void ka_update_module(void)
         s_battle_exp = ka_party_exp();
         s_enemy_max_hp = 0;
         s_enemies_alive = 0;
+        s_units = 0;
         s_battle_frames = 0;
     } else if (was == KA_MOD_BATTLE && s_in_battle) {
         s_in_battle = 0;
