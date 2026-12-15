@@ -29,3 +29,4 @@ int install_headless(const std::filesystem::path& dir, const std::array<std::str
 // janela, imprime linhas "progress <0..1> <texto>" no stdout. Discos vazios
 // reaproveitam a cópia já guardada em disc/. Devolve 0 (ok) ou 1 (falha).
 int install_prepare(const std::filesystem::path& dir, std::array<std::string, 4> discs);
+void install_shutdown();

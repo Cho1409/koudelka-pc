@@ -31,7 +31,8 @@ struct ModState {
     bool get_enabled(const std::string& pkg, const std::string& id, bool* found) const;
     std::string get_value(const std::string& pkg, const std::string& id, const std::string& key) const;
     void set_enabled(const std::string& pkg, const std::string& id, bool on);
-    void set_value(const std::string& pkg, const std::string& id, const std::string& key, const std::string& value);
+    void set_value(const std::string& pkg, const std::string& id, const std::string& key, const std::string& value,
+                   const std::string& table = "[feature.values]");
 private:
     int find(const std::string& pkg, const std::string& id) const;  // linha do [[feature]]
     int feature_end(int header) const;

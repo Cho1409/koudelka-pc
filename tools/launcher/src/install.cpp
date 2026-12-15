@@ -2,6 +2,7 @@
 #define NOMINMAX
 #include <windows.h>
 #include "install.hpp"
+#include "proc.hpp"
 #include "store.hpp"
 #include "lang.hpp"
 
@@ -22,7 +23,6 @@ namespace {
 std::mutex g_mu;
 InstallStatus g_st;
 std::atomic<bool> g_cancel{false};
-HANDLE g_child = nullptr;
 std::ofstream g_log;
 std::thread g_thread;
 
@@ -55,70 +55,11 @@ std::wstring W(const std::string& s) {
 std::string U8(const fs::path& p) { auto s = p.u8string(); return std::string(s.begin(), s.end()); }
 std::string lower(std::string s) { std::transform(s.begin(), s.end(), s.begin(), ::tolower); return s; }
 
-// Roda um programa sem janela; cada linha da saída vai para o log e para on_line.
-int run(const std::wstring& cmdline, const fs::path& cwd, const std::vector<std::pair<std::wstring, std::wstring>>& env,
-        const std::function<void(const std::string&)>& on_line) {
-    SECURITY_ATTRIBUTES sa{sizeof sa, nullptr, TRUE};
-    HANDLE rd, wr;
-    if (!CreatePipe(&rd, &wr, &sa, 0)) return -1;
-    SetHandleInformation(rd, HANDLE_FLAG_INHERIT, 0);
-    // Bloco de ambiente: o atual com as variáveis pedidas por cima.
-    std::wstring block;
-    {
-        LPWCH cur = GetEnvironmentStringsW();
-        for (LPWCH p = cur; *p; p += wcslen(p) + 1) {
-            std::wstring kv = p;
-            std::wstring key = kv.substr(0, kv.find(L'='));
-            bool over = false;
-            for (auto& e : env) over |= _wcsicmp(e.first.c_str(), key.c_str()) == 0 && !key.empty();
-            if (!over) { block += kv; block.push_back(0); }
-        }
-        FreeEnvironmentStringsW(cur);
-        for (auto& e : env) { block += e.first + L"=" + e.second; block.push_back(0); }
-        block.push_back(0);
-    }
-    STARTUPINFOW si{};
-    si.cb = sizeof si;
-    si.dwFlags = STARTF_USESTDHANDLES;
-    si.hStdOutput = wr;
-    si.hStdError = wr;
-    si.hStdInput = GetStdHandle(STD_INPUT_HANDLE);
-    PROCESS_INFORMATION pi{};
-    std::vector<wchar_t> cl(cmdline.begin(), cmdline.end());
-    cl.push_back(0);
-    BOOL ok = CreateProcessW(nullptr, cl.data(), nullptr, nullptr, TRUE,
-                             CREATE_NO_WINDOW | CREATE_UNICODE_ENVIRONMENT, block.data(),
-                             cwd.wstring().c_str(), &si, &pi);
-    CloseHandle(wr);
-    if (!ok) { CloseHandle(rd); return -1; }
-    {
-        std::lock_guard<std::mutex> k(g_mu);
-        g_child = pi.hProcess;
-    }
-    std::string buf;
-    char chunk[4096];
-    DWORD n;
-    while (ReadFile(rd, chunk, sizeof chunk, &n, nullptr) && n) {
-        buf.append(chunk, n);
-        size_t pos;
-        while ((pos = buf.find_first_of("\r\n")) != std::string::npos) {
-            std::string line = buf.substr(0, pos);
-            buf.erase(0, pos + 1);
-            if (!line.empty()) { log_line(line); if (on_line) on_line(line); }
-        }
-    }
-    if (!buf.empty()) { log_line(buf); if (on_line) on_line(buf); }
-    CloseHandle(rd);
-    WaitForSingleObject(pi.hProcess, INFINITE);
-    DWORD code = 1;
-    GetExitCodeProcess(pi.hProcess, &code);
-    {
-        std::lock_guard<std::mutex> k(g_mu);
-        g_child = nullptr;
-    }
-    CloseHandle(pi.hProcess);
-    CloseHandle(pi.hThread);
-    return (int)code;
+int run(const std::wstring& cmdline, const fs::path& cwd, const Environment& env, const OutputLine& on_line) {
+    return run_process(cmdline, cwd, env, [&](const std::string& line) {
+        log_line(line);
+        if (on_line) on_line(line);
+    }, g_cancel);
 }
 
 struct CopyCtx { float base, span; };
@@ -396,8 +337,11 @@ InstallStatus install_status() {
 
 void install_cancel() {
     g_cancel = true;
-    std::lock_guard<std::mutex> k(g_mu);
-    if (g_child) TerminateProcess(g_child, 1);
+}
+
+void install_shutdown() {
+    install_cancel();
+    if (g_thread.joinable()) g_thread.join();
 }
 
 std::array<std::string, 4> install_guess_discs(const std::string& disc1) {
@@ -424,16 +368,6 @@ int install_headless(const fs::path& dir, const std::array<std::string, 4>& disc
 // ---------------------------------------------------------------- RecompLauncher
 namespace {
 
-// O launcher é um programa de janela (WIN32): escreve direto no handle herdado.
-void out(const std::string& s) {
-    HANDLE h = GetStdHandle(STD_OUTPUT_HANDLE);
-    if (!h || h == INVALID_HANDLE_VALUE) return;
-    std::string line = s + "\n";
-    DWORD n;
-    WriteFile(h, line.data(), (DWORD)line.size(), &n, nullptr);
-    FlushFileBuffers(h);
-}
-
 std::string disc_cue(const fs::path& dir, int n) {
     char name[64];
     snprintf(name, sizeof name, kDiscName, n);
@@ -453,24 +387,24 @@ int install_prepare(const fs::path& dir, std::array<std::string, 4> discs) {
     if (!any) {
         TextDoc st;
         if (fs::exists(dir / "KoudelkaPC.exe") && st.load(stamp) && !st.lines.empty() && trim(st.lines[0]) == want) {
-            out("progress 1 Already built");
+            console_line("progress 1 Already built");
             return 0;
         }
         // Sem disco escolhido (keeps_copy): recompila a partir da cópia em disc/.
         for (int n = 1; n <= 4; ++n)
             if (fs::exists(fs::u8path(disc_cue(dir, n)))) discs[n - 1] = disc_cue(dir, n);
         if (discs[0].empty()) {
-            out("wrong-input disc1 Pick your Koudelka (USA) Disc 1 (.cue, .chd or .bin).");
+            console_line("wrong-input disc1 Pick your Koudelka (USA) Disc 1 (.cue, .chd or .bin).");
             return 1;
         }
     }
     fs::remove(stamp, ec);
     if (!install_available(dir)) {
-        out("The setup files are missing (setup\\toolchain or setup\\source).");
-        out("Reinstall Koudelka PC, then press Set Up again.");
+        console_line("The setup files are missing (setup\\toolchain or setup\\source).");
+        console_line("Reinstall Koudelka PC, then press Set Up again.");
         return 1;
     }
-    out("progress 0 Preparing the discs");
+    console_line("progress 0 Preparing the discs");
     install_start(dir, discs, true);
     static const float base[3] = {0.0f, 0.1f, 0.95f}, span[3] = {0.1f, 0.85f, 0.05f};
     std::string last;
@@ -483,7 +417,7 @@ int install_prepare(const fs::path& dir, std::array<std::string, 4> discs) {
         snprintf(line, sizeof line, "progress %.3f %s", base[s] + span[s] * st.progress, st.detail.c_str());
         ULONGLONG now = GetTickCount64();
         if (line != last || now - last_at > 60000) {  // repete a linha a cada minuto: não parece travado
-            out(line);
+            console_line(line);
             last = line;
             last_at = now;
         }
@@ -494,11 +428,11 @@ int install_prepare(const fs::path& dir, std::array<std::string, 4> discs) {
     if (!st.ok) {
         size_t from = st.tail.size() > 8 ? st.tail.size() - 8 : 0;
         if (!st.bad_disc)  // disco recusado: a mensagem basta, sem a listagem do kdtool
-            for (size_t i = from; i < st.tail.size(); ++i) out(st.tail[i]);
+            for (size_t i = from; i < st.tail.size(); ++i) console_line(st.tail[i]);
         if (st.bad_disc) {
-            out("wrong-input disc" + std::to_string(st.bad_disc) + " " + st.error);
+            console_line("wrong-input disc" + std::to_string(st.bad_disc) + " " + st.error);
         } else {
-            out(st.error);
+            console_line(st.error);
         }
         return 1;
     }
@@ -506,9 +440,9 @@ int install_prepare(const fs::path& dir, std::array<std::string, 4> discs) {
     f << want << "\n";
     f.close();
     if (!f) {
-        out("Could not write " + U8(stamp));
+        console_line("Could not write " + U8(stamp));
         return 1;
     }
-    out("progress 1 Ready");
+    console_line("progress 1 Ready");
     return 0;
 }

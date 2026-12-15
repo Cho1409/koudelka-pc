@@ -3,12 +3,20 @@
 cmake_minimum_required(VERSION 3.20)
 project(kdtool C)
 
+# Sem tipo de build o CMake compila sem otimização, e os pacotes HD ficam lentos.
+if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
+    set(CMAKE_BUILD_TYPE Release CACHE STRING "" FORCE)
+endif()
+
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_C_STANDARD_REQUIRED ON)
 
 get_filename_component(KD_REPO_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/../.." ABSOLUTE)
 
-add_executable(kdtool main.c disc.c psxexe.c chd2cue.c)
+add_executable(kdtool main.c psxexe.c chd2cue.c
+    $<IF:$<PLATFORM_ID:Windows>,disc.c,disc_posix.c>
+    bg_extract.c bg_pack.c bg_io.c bg_png.c bg_view.c
+    img_io.c fmv_png.c fmv_jpeg.c mdec_v2.c fmv.c fmv_pack.c)
 
 if(CMAKE_C_COMPILER_ID MATCHES "Clang|GNU")
     target_compile_options(kdtool PRIVATE -Wall -Wextra -Wno-unused-parameter)

@@ -7,7 +7,7 @@
     1. repository hygiene (no game data, secrets or personal paths; untracked files too)
     2. launcher translation check
     3. kdtool build + tests on synthetic disc images
-    4. launcher build + headless screenshots of every page in all 5 languages
+    4. launcher build + synthetic HD packs + headless screenshots of every page in all 5 languages
 
   -GameExe <exe> tests an existing build instead (implies -SkipGameBuild).
   -Game adds the smoke test with your own disc (never runs in CI):
@@ -44,6 +44,18 @@ if (-not $env:PSXRECOMP_TOOLCHAIN_DIR) {
 }
 $env:Path = "$env:LOCALAPPDATA\Programs\Python\Python314;$env:PSXRECOMP_TOOLCHAIN_DIR\bin;$env:Path"
 
+# Keep the alternate generator's cache separate from the default Ninja build.
+$Generator = "Ninja"
+$BuildRoot = Join-Path $Root "build"
+if ($env:CMAKE_GENERATOR -eq "MinGW Makefiles") {
+    $Generator = $env:CMAKE_GENERATOR
+    $BuildRoot = Join-Path $Out "make"
+}
+$KdBuild = Join-Path $BuildRoot "kdtool"
+$LauncherBuild = Join-Path $BuildRoot "launcher"
+$LauncherExe = Join-Path $LauncherBuild "Koudelka Launcher.exe"
+$KdExe = Join-Path $KdBuild "kdtool.exe"
+
 $results = [System.Collections.Generic.List[object]]::new()
 function Invoke-Step([string]$Name, [scriptblock]$Body) {
     Write-Host "`n=== $Name" -ForegroundColor Cyan
@@ -67,30 +79,35 @@ Invoke-Step "Launcher translations" { python tools\ci\check_i18n.py; Assert-Exit
 
 Invoke-Step "kdtool build + tests" {
     Invoke-Logged "$Out\kdtool-build.log" {
-        cmake -S tools/kdtool -B build/kdtool -G Ninja -DCMAKE_C_COMPILER=clang
-        if ($LASTEXITCODE -eq 0) { cmake --build build/kdtool }
+        cmake -S tools/kdtool -B $KdBuild -G $Generator -DCMAKE_C_COMPILER=clang
+        if ($LASTEXITCODE -eq 0) { cmake --build $KdBuild }
     }
-    python tools\ci\test_kdtool.py build\kdtool\kdtool.exe; Assert-Exit "kdtool tests"
+    python tools\ci\test_kdtool.py $KdExe; Assert-Exit "kdtool tests"
 }
 
 Invoke-Step "Launcher build" {
     Invoke-Logged "$Out\launcher-build.log" {
-        cmake -S tools/launcher -B build/launcher -G Ninja -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ `
+        cmake -S tools/launcher -B $LauncherBuild -G $Generator -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ `
             -DCMAKE_BUILD_TYPE=Release "-DCMAKE_PREFIX_PATH=$env:PSXRECOMP_TOOLCHAIN_DIR\deps"
-        if ($LASTEXITCODE -eq 0) { cmake --build build/launcher }
+        if ($LASTEXITCODE -eq 0) { cmake --build $LauncherBuild }
     }
+}
+
+Invoke-Step "HD packs (synthetic)" {
+    python -B tools\ci\test_hdpacks.py $LauncherExe $KdExe
+    Assert-Exit "HD pack tests"
 }
 
 if (-not $NoLauncherShots) {
     Invoke-Step "Launcher screenshots (5 languages)" {
-        $exe = Join-Path $Root "build\launcher\Koudelka Launcher.exe"
+        $exe = $LauncherExe
         foreach ($lang in "en", "pt-BR", "ja", "ru", "zh-CN") {
             $dir = Join-Path $Out "launcher\$lang"
             Remove-Item -Recurse -Force $dir -ErrorAction SilentlyContinue
             New-Item -ItemType Directory -Force $dir | Out-Null
             $p = Start-Process -FilePath $exe -ArgumentList "--shots", "`"$dir`"", "--lang", $lang -WorkingDirectory $dir -Wait -PassThru -WindowStyle Hidden
             $n = @(Get-ChildItem $dir -Filter *.png).Count
-            if ($p.ExitCode -ne 0 -or $n -eq 0) { throw "$lang : exit $($p.ExitCode), $n png" }
+            if ($p.ExitCode -ne 0 -or $n -ne 10 -or -not (Test-Path "$dir\page_*_hdpacks.png")) { throw "$lang : exit $($p.ExitCode), $n png" }
             Write-Host "  $lang : $n pages"
         }
     }
