@@ -42,6 +42,8 @@ out_dir = "build/generated/game"
 strict = true
 # Stores the cheat engine (src/cheats.c) can redirect: the two code cheats.
 mod_instruction_sites = ["0x8008B42C", "0x80062620"]
+# Functions a plugin may replace natively: the pose clock (src/smooth_animation.c, 60 fps).
+mod_function_entry_funcs = ["0x80041DC8"]
 
 [runtime]
 window_title = "Koudelka PC"

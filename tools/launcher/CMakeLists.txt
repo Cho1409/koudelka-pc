@@ -16,6 +16,9 @@ add_executable(KoudelkaLauncher WIN32
     src/main.cpp
     src/store.cpp
     src/install.cpp
+    src/proc.cpp
+    src/hdpacks.cpp
+    src/hdtools.cpp
     src/lang.cpp
     src/discscan.cpp
     ${KOUDELKA_ROOT}/tools/kdtool/disc.c
@@ -29,7 +32,7 @@ add_executable(KoudelkaLauncher WIN32
     ${UI}/imgui/backends/imgui_impl_opengl3.cpp)
 target_include_directories(KoudelkaLauncher PRIVATE ${UI}/imgui ${UI} ${KOUDELKA_ROOT}/tools/kdtool)
 target_compile_definitions(KoudelkaLauncher PRIVATE KL_VERSION="${KL_VERSION}" UNICODE _UNICODE)
-target_link_libraries(KoudelkaLauncher PRIVATE SDL3::SDL3-static opengl32 shell32 comdlg32 ole32)
+target_link_libraries(KoudelkaLauncher PRIVATE SDL3::SDL3-static opengl32 shell32 comdlg32 ole32 winhttp bcrypt)
 if(MINGW)
     target_link_options(KoudelkaLauncher PRIVATE -static -static-libgcc -static-libstdc++)
 endif()

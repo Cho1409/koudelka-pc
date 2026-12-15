@@ -226,17 +226,18 @@ void ModState::set_enabled(const std::string& pkg, const std::string& id, bool o
     doc.lines.insert(doc.lines.begin() + last + 1, std::string("enabled = ") + (on ? "true" : "false"));
 }
 
-void ModState::set_value(const std::string& pkg, const std::string& id, const std::string& key, const std::string& value) {
+void ModState::set_value(const std::string& pkg, const std::string& id, const std::string& key, const std::string& value,
+                         const std::string& table) {
     int i = ensure(pkg, id);
     int end = feature_end(i);
     int values = -1;
     for (int j = i + 1; j < end; ++j)
-        if (trim(doc.lines[j]) == "[feature.values]") { values = j; break; }
+        if (trim(doc.lines[j]) == table) { values = j; break; }
     std::string line = key + " = " + quote(value);
     if (values < 0) {
         int at = end;
         while (at > i + 1 && trim(doc.lines[at - 1]).empty()) --at;
-        doc.lines.insert(doc.lines.begin() + at, "[feature.values]");
+        doc.lines.insert(doc.lines.begin() + at, table);
         doc.lines.insert(doc.lines.begin() + at + 1, line);
         return;
     }

@@ -16,7 +16,7 @@ recompila o jogo no PC dele (como o Dino Crisis Modern Edition). O pacote leva:
   setup/toolchain/               llvm-mingw + cmake + ninja + python (retcomm cmake-clang-v1)
   setup/source/                  este repositório e os submódulos, via git archive (HEAD)
   setup/deps/libwebp/            código do libwebp, para compilar sem internet
-  setup/kdtool.exe               converte CHD em BIN/CUE
+  setup/kdtool.exe               converte CHD e gera os pacotes HD no PC do jogador
   setup/bin/git.exe              stub: as ferramentas pedem a revisão do git e aceitam "nogit"
   recomplauncher.json            manifesto do RecompLauncher (instala, recompila e abre o jogo)
 
@@ -32,6 +32,7 @@ import sys
 import tarfile
 import tempfile
 import urllib.request
+import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -164,14 +165,21 @@ def fetch_webp(dest: Path) -> Path:
     return tops[0] if len(tops) == 1 and tops[0].is_dir() else dest
 
 
-def zip_dir(src: Path, out: Path):
-    """Zip com uma pasta no topo, compressão máxima e ordem estável."""
-    import zipfile
-    out.unlink(missing_ok=True)
-    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
-        for f in sorted(src.rglob("*")):
-            if f.is_file():
-                z.write(f, Path(src.name) / f.relative_to(src))
+def player_zip(dst: Path, archive: Path, artwork: list[str]):
+    """Zip com uma pasta no topo, compressão máxima e ordem estável. Mesmo se o
+    launcher já rodou no destino (jogo compilado, ferramentas HD baixadas), só
+    leva os componentes do setup."""
+    files = ["Koudelka Launcher.exe", "recomplauncher.json", "setup/kdtool.exe",
+             "setup/bin/git.exe", "assets/launcher/emblem.png"]
+    files.extend("assets/launcher/" + name for name in artwork)
+    archive.unlink(missing_ok=True)
+    with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as out:
+        for name in files:
+            out.write(dst / name, f"{dst.name}/{name}")
+        for tree in ("setup/toolchain", "setup/deps/libwebp", "setup/source"):
+            for path in sorted((dst / tree).rglob("*")):
+                if path.is_file():
+                    out.write(path, path.relative_to(dst.parent))
 
 
 def main():
@@ -202,7 +210,8 @@ def main():
     art.mkdir(parents=True, exist_ok=True)
     from PIL import Image
     Image.open(ROOT / "packaging/icon/koudelka.png").resize((192, 192), Image.LANCZOS).save(art / "emblem.png")
-    for bg in sorted((ROOT / "packaging/launcher_bg").glob("bg_*.jpg")):
+    backgrounds = sorted((ROOT / "packaging/launcher_bg").glob("bg_*.jpg"))
+    for bg in backgrounds:
         shutil.copy2(bg, art / bg.name)
     shutil.copy2(ROOT / "recomplauncher.json", dst / "recomplauncher.json")
     print("código-fonte (HEAD)")
@@ -222,7 +231,7 @@ def main():
         version = (ROOT / "VERSION").read_text(encoding="utf-8").strip()
         out = dst.parent / f"KoudelkaPC-v{version}-Windows-x64.zip"
         print("zip", out.name)
-        zip_dir(dst, out)
+        player_zip(dst, out, [bg.name for bg in backgrounds])
     print("ok", dst)
 
 

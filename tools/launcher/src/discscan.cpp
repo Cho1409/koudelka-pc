@@ -35,10 +35,11 @@ static std::string ansi_path(const fs::path& p) {
 }
 
 // Primeiro FILE de um .cue (a faixa de dados).
-static fs::path cue_data_track(const fs::path& cue) {
+fs::path cue_data_track(const fs::path& cue) {
     std::ifstream f(cue, std::ios::binary);
     std::string l;
     while (std::getline(f, l)) {
+        if (l.rfind("\xef\xbb\xbf", 0) == 0) l.erase(0, 3);
         size_t s = l.find_first_not_of(" \t");
         if (s == std::string::npos || lower(l.substr(s, 4)) != "file") continue;
         size_t a = l.find('"'), b = l.rfind('"');

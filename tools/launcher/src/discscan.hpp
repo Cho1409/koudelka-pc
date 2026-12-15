@@ -37,3 +37,4 @@ struct DiscScan {
 // .cue, depois .chd, depois .bin/.iso. Com want_region < 0 fica com a versão
 // de que achou mais discos (empate: a primeira da tabela).
 DiscScan scan_disc_folder(const std::filesystem::path& dir, int want_region = -1);
+std::filesystem::path cue_data_track(const std::filesystem::path& cue);

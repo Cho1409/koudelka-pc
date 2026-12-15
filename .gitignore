@@ -33,6 +33,9 @@ SCUS_*
 # CÃ³digo C gerado pelo recompilador (deriva do executÃ¡vel original)
 generated/
 
+# Análises e testes locais (quadros do jogo, downloads)
+/analysis/
+
 # Builds
 build/
 out/

@@ -14,10 +14,11 @@
 #include "disc.h"
 #include "psxexe.h"
 #include "chd2cue.h"
+#include "fmv.h"
 
 #include <stdlib.h>
 #include <string.h>
-#include <direct.h>
+#include "commands.h"
 
 static uint8_t *read_file(const char *path, size_t *len)
 {
@@ -177,7 +178,13 @@ static void usage(void)
           "  kdtool dump    <disco> <dir_saida>\n"
           "  kdtool exe     <arquivo.exe>\n"
           "  kdtool funcs   <arquivo.exe>\n"
-          "  kdtool tocue   <disco.chd> <saida.cue>\n", stderr);
+          "  kdtool bg-extract <disco.cue|bin|chd> <dir_saida>\n"
+          "  kdtool bg-pack <extraido> <ampliado> <replacements> --scale N (1-16)\n"
+          "  kdtool tocue   <disco.chd> <saida.cue>\n"
+          "  kdtool fmv-extract <disco.cue|bin> <dir_saida> [--movie NOME]\n"
+          "      [--deblock 0-3 (1)] [--chroma smooth|nearest] [--raw]\n"
+          "  kdtool fmv-pack    <dir_extracao> <dir_frames_hd> <raiz_fmv_hd> [--sub N] [--lba-offset S] [--lba-delay D] [--quality Q]\n"
+          "                     dir_frames_hd: PNG ou JPG 000000.{png,jpg}.. (base 0, source*sub+k)\n", stderr);
 }
 
 int main(int argc, char **argv)
@@ -185,6 +192,9 @@ int main(int argc, char **argv)
     if (argc < 3) { usage(); return 2; }
     const char *cmd = argv[1];
 
+    if ((!strcmp(cmd, "bg-extract") && argc == 4) ||
+        (!strcmp(cmd, "bg-pack") && argc == 7 && !strcmp(argv[5], "--scale")))
+        return bg_command(argc, argv);
     if (!strcmp(cmd, "info"))    return cmd_info(argv[2]);
     if (!strcmp(cmd, "ls")) {
         int rec = 0; const char *path = NULL;
@@ -200,6 +210,8 @@ int main(int argc, char **argv)
 #ifdef KD_WITH_CHD
     if (!strcmp(cmd, "tocue") && argc >= 4) return kd_chd_to_cue(argv[2], argv[3]) ? 1 : 0;
 #endif
+    if (!strcmp(cmd, "fmv-extract")) return fmv_extract_cmd(argc, argv);
+    if (!strcmp(cmd, "fmv-pack"))    return fmv_pack_cmd(argc, argv);
 
     usage();
     return 2;
