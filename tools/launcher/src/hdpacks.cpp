@@ -413,8 +413,9 @@ void Job::backgrounds(const fs::path& cwd, const fs::path& source, int disc, con
 }
 
 namespace {
+// kpc2: quadros extraídos com deblocking e cor interpolada (kdtool fmv-extract).
 std::string movie_key(const Options& opt) {
-    return "kpc1 " + opt.model + " " + std::to_string(opt.scale) + " " + std::to_string(opt.fps);
+    return "kpc2 " + opt.model + " " + std::to_string(opt.scale) + " " + std::to_string(opt.fps);
 }
 
 bool complete(const fs::path& root, const std::string& name, const Options& opt) {
@@ -487,7 +488,8 @@ void Job::movie(const fs::path& cwd, const fs::path& source, const std::string& 
     if (fs::exists(dest)) {
         TextDoc old;
         check_path(dir, dest / "hdpack.txt");
-        ours = old.load(dest / "hdpack.txt") && old.lines.size() == 2 && old.lines[0].rfind("kpc1 ", 0) == 0;
+        ours = old.load(dest / "hdpack.txt") && old.lines.size() == 2 &&
+               (old.lines[0].rfind("kpc1 ", 0) == 0 || old.lines[0].rfind("kpc2 ", 0) == 0);
         // Conserva pacotes manuais e arquivos extras que o jogador pôs na pasta.
         if (ours) {
             for (const auto& e : fs::recursive_directory_iterator(dest)) {

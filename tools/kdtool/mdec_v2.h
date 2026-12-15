@@ -21,4 +21,14 @@ int mdec_decode_v2(const uint8_t *frame_data, size_t frame_size,
                       int width, int height, uint8_t *rgb_out,
                       mdec_stats *stats);
 
+/* Pós-processamento para os pacotes HD. Tudo zerado = saída idêntica ao PS1. */
+typedef struct mdec_post {
+    int deblock;       /* 0 desligado, 1 leve, 2 médio, 3 forte */
+    int smooth_chroma; /* 1 = interpola Cb/Cr em vez de duplicar cada amostra */
+} mdec_post;
+
+int mdec_decode_v2_ex(const uint8_t *frame_data, size_t frame_size,
+                      int width, int height, uint8_t *rgb_out,
+                      mdec_stats *stats, const mdec_post *post);
+
 #endif

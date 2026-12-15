@@ -182,6 +182,7 @@ static void usage(void)
           "  kdtool bg-pack <extraido> <ampliado> <replacements> --scale N (1-16)\n"
           "  kdtool tocue   <disco.chd> <saida.cue>\n"
           "  kdtool fmv-extract <disco.cue|bin> <dir_saida> [--movie NOME]\n"
+          "      [--deblock 0-3] [--chroma smooth|nearest] [--raw]\n"
           "  kdtool fmv-pack    <dir_extracao> <dir_frames_hd> <raiz_fmv_hd> [--sub N] [--lba-offset S] [--lba-delay D] [--quality Q]\n"
           "                     dir_frames_hd: PNG ou JPG 000000.{png,jpg}.. (base 0, source*sub+k)\n", stderr);
 }

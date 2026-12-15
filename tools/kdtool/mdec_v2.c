@@ -309,9 +309,123 @@ static int decode_v2_block(bit_reader *br, uint16_t qscale, int16_t block[64],
     return 0;
 }
 
+/* ---- Pós-processamento opcional (só para os pacotes HD) -------------------
+ *
+ * O MDEC quantiza cada bloco 8x8 sozinho, então a borda entre blocos vira um
+ * degrau visível em áreas lisas, e o Real-ESRGAN amplia esse degrau. O filtro
+ * abaixo segue a ideia do deblocking do H.264: só mexe na borda quando a
+ * diferença é pequena (degrau de quantização) e deixa as bordas reais em paz.
+ * Os limites crescem com o qscale do quadro, que mede a força da compressão.
+ * A cor (Cb/Cr) tem metade da resolução; em vez de duplicar cada amostra,
+ * interpolamos com as amostras centradas entre dois pixels, como no MPEG-1. */
+
+static int iabs(int v) { return v < 0 ? -v : v; }
+
+typedef struct deblock_params {
+    int alpha; /* diferença máxima através da borda */
+    int beta;  /* variação máxima dentro de cada lado */
+    int tc;    /* correção máxima no filtro fraco */
+} deblock_params;
+
+static deblock_params deblock_for(int qscale, int strength)
+{
+    /* strength: 1 leve, 2 médio, 3 forte (multiplicador em quartos). */
+    static const int mul[4] = {0, 4, 6, 9};
+    int m = mul[clamp_int(strength, 0, 3)];
+    int q = clamp_int(qscale, 1, 63);
+    deblock_params p;
+    p.alpha = ((6 + 3 * q) * m) / 4;
+    p.beta  = ((2 + q) * m) / 4;
+    p.tc    = ((2 + q) * m) / 8;
+    if (p.tc < 1) p.tc = 1;
+    return p;
+}
+
+static void deblock_edge_luma(int16_t *q, ptrdiff_t s, const deblock_params *dp)
+{
+    int p3 = q[-4 * s], p2 = q[-3 * s], p1 = q[-2 * s], p0 = q[-s];
+    int q0 = q[0], q1 = q[s], q2 = q[2 * s], q3 = q[3 * s];
+    if (iabs(p0 - q0) >= dp->alpha || iabs(p1 - p0) >= dp->beta || iabs(q1 - q0) >= dp->beta)
+        return;
+    int ap = iabs(p2 - p0), aq = iabs(q2 - q0);
+    if (ap < dp->beta && aq < dp->beta && iabs(p0 - q0) < (dp->alpha >> 2) + 2) {
+        /* Área lisa dos dois lados: suaviza três pixels de cada lado. */
+        q[-s]     = (int16_t)((p2 + 2 * p1 + 2 * p0 + 2 * q0 + q1 + 4) >> 3);
+        q[-2 * s] = (int16_t)((p2 + p1 + p0 + q0 + 2) >> 2);
+        q[-3 * s] = (int16_t)((2 * p3 + 3 * p2 + p1 + p0 + q0 + 4) >> 3);
+        q[0]      = (int16_t)((p1 + 2 * p0 + 2 * q0 + 2 * q1 + q2 + 4) >> 3);
+        q[s]      = (int16_t)((p0 + q0 + q1 + q2 + 2) >> 2);
+        q[2 * s]  = (int16_t)((2 * q3 + 3 * q2 + q1 + q0 + p0 + 4) >> 3);
+        return;
+    }
+    int tc = dp->tc + (ap < dp->beta) + (aq < dp->beta);
+    int d = clamp_int((4 * (q0 - p0) + (p1 - q1) + 4) >> 3, -tc, tc);
+    q[-s] = (int16_t)clamp_int(p0 + d, -128, 127);
+    q[0]  = (int16_t)clamp_int(q0 - d, -128, 127);
+    if (ap < dp->beta)
+        q[-2 * s] = (int16_t)(p1 + clamp_int((p2 + ((p0 + q0 + 1) >> 1) - 2 * p1) >> 1, -dp->tc, dp->tc));
+    if (aq < dp->beta)
+        q[s] = (int16_t)(q1 + clamp_int((q2 + ((p0 + q0 + 1) >> 1) - 2 * q1) >> 1, -dp->tc, dp->tc));
+}
+
+static void deblock_edge_chroma(int16_t *q, ptrdiff_t s, const deblock_params *dp)
+{
+    int p1 = q[-2 * s], p0 = q[-s], q0 = q[0], q1 = q[s];
+    if (iabs(p0 - q0) >= dp->alpha || iabs(p1 - p0) >= dp->beta || iabs(q1 - q0) >= dp->beta)
+        return;
+    if (iabs(p0 - q0) < (dp->alpha >> 2) + 2) {
+        q[-s] = (int16_t)((2 * p1 + p0 + q1 + 2) >> 2);
+        q[0]  = (int16_t)((2 * q1 + q0 + p1 + 2) >> 2);
+        return;
+    }
+    int d = clamp_int((4 * (q0 - p0) + (p1 - q1) + 4) >> 3, -dp->tc, dp->tc);
+    q[-s] = (int16_t)clamp_int(p0 + d, -128, 127);
+    q[0]  = (int16_t)clamp_int(q0 - d, -128, 127);
+}
+
+static void deblock_plane(int16_t *pl, int w, int h, int luma, const deblock_params *dp)
+{
+    /* Bordas verticais (filtra na horizontal), depois as horizontais. */
+    for (int y = 0; y < h; y++)
+        for (int x = 8; x < w; x += 8) {
+            int16_t *q = pl + (size_t)y * (size_t)w + (size_t)x;
+            if (luma) deblock_edge_luma(q, 1, dp); else deblock_edge_chroma(q, 1, dp);
+        }
+    for (int y = 8; y < h; y += 8)
+        for (int x = 0; x < w; x++) {
+            int16_t *q = pl + (size_t)y * (size_t)w + (size_t)x;
+            if (luma) deblock_edge_luma(q, w, dp); else deblock_edge_chroma(q, w, dp);
+        }
+}
+
+/* Amostra de cor para o pixel de luma (x, y), em dezesseis avos: a amostra c
+ * fica no centro dos pixels 2c e 2c+1, então o pixel x está em x/2 - 1/4. */
+static int chroma_at(const int16_t *pl, int cw, int ch, int x, int y)
+{
+    int x0 = (x - 1) >> 1, y0 = (y - 1) >> 1;
+    int fx = (x & 1) ? 1 : 3, fy = (y & 1) ? 1 : 3; /* peso da amostra seguinte, em quartos */
+    int x1 = x0 + 1, y1 = y0 + 1;
+    if (x0 < 0) x0 = 0;
+    if (y0 < 0) y0 = 0;
+    if (x1 >= cw) x1 = cw - 1;
+    if (y1 >= ch) y1 = ch - 1;
+    int a = pl[y0 * cw + x0], b = pl[y0 * cw + x1];
+    int c = pl[y1 * cw + x0], d = pl[y1 * cw + x1];
+    return (a * (4 - fx) + b * fx) * (4 - fy) + (c * (4 - fx) + d * fx) * fy;
+}
+
+static int round16(int v) { return v >= 0 ? (v + 8) >> 4 : -((-v + 8) >> 4); }
+
 int mdec_decode_v2(const uint8_t *frame_data, size_t frame_size,
                       int width, int height, uint8_t *rgb_out,
                       mdec_stats *stats)
+{
+    return mdec_decode_v2_ex(frame_data, frame_size, width, height, rgb_out, stats, NULL);
+}
+
+int mdec_decode_v2_ex(const uint8_t *frame_data, size_t frame_size,
+                      int width, int height, uint8_t *rgb_out,
+                      mdec_stats *stats, const mdec_post *post)
 {
     init_tables();
     if (stats) memset(stats, 0, sizeof *stats);
@@ -332,8 +446,16 @@ int mdec_decode_v2(const uint8_t *frame_data, size_t frame_size,
 
     int mb_w = width / 16;
     int mb_h = height / 16;
+    int cw = width / 2, ch = height / 2;
     uint32_t total_mb = (uint32_t)(mb_w * mb_h);
     uint32_t decoded_mb = 0;
+    int rc = -1;
+
+    /* Planos inteiros: Y em resolução cheia, Cb/Cr em meia resolução. */
+    int16_t *ypl = (int16_t *)malloc((size_t)width * (size_t)height * sizeof(int16_t));
+    int16_t *cbpl = (int16_t *)malloc((size_t)cw * (size_t)ch * sizeof(int16_t));
+    int16_t *crpl = (int16_t *)malloc((size_t)cw * (size_t)ch * sizeof(int16_t));
+    if (!ypl || !cbpl || !crpl) goto done;
 
     for (int mb_x = 0; mb_x < mb_w; mb_x++) {
         for (int mb_y = 0; mb_y < mb_h; mb_y++) {
@@ -344,41 +466,76 @@ int mdec_decode_v2(const uint8_t *frame_data, size_t frame_size,
                 decode_v2_block(&br, qscale, yblk[1], stats) != 0 ||
                 decode_v2_block(&br, qscale, yblk[2], stats) != 0 ||
                 decode_v2_block(&br, qscale, yblk[3], stats) != 0) {
-                if (stats) {
-                    stats->macroblocks = decoded_mb;
-                    stats->bits_used = br.pos;
-                    stats->bits_total = br.total_bits;
-                }
-                return -1;
+                goto done;
             }
             decoded_mb++;
-
-            for (int py = 0; py < 16; py++) {
-                uint8_t *dst = rgb_out + ((size_t)(mb_y * 16 + py) * (size_t)width +
-                                          (size_t)(mb_x * 16)) * 3u;
+            for (int py = 0; py < 16; py++)
                 for (int px = 0; px < 16; px++) {
                     int y_idx = (py >= 8 ? 2 : 0) + (px >= 8 ? 1 : 0);
-                    int y_val = yblk[y_idx][(px & 7) + (py & 7) * 8];
-                    int chroma = (px >> 1) + (py >> 1) * 8;
-                    int cr = crblk[chroma];
-                    int cb = cbblk[chroma];
-                    int r = mask9_clamp_s8(y_val + (((359 * cr) + 0x80) >> 8));
-                    int g = mask9_clamp_s8(y_val + ((((-88 * cb) & ~0x1F) + ((-183 * cr) & ~0x07) + 0x80) >> 8));
-                    int b = mask9_clamp_s8(y_val + (((454 * cb) + 0x80) >> 8));
-                    dst[px * 3 + 0] = (uint8_t)(r ^ 0x80);
-                    dst[px * 3 + 1] = (uint8_t)(g ^ 0x80);
-                    dst[px * 3 + 2] = (uint8_t)(b ^ 0x80);
+                    ypl[(size_t)(mb_y * 16 + py) * (size_t)width + (size_t)(mb_x * 16 + px)] =
+                        yblk[y_idx][(px & 7) + (py & 7) * 8];
                 }
-            }
+            for (int py = 0; py < 8; py++)
+                for (int px = 0; px < 8; px++) {
+                    size_t o = (size_t)(mb_y * 8 + py) * (size_t)cw + (size_t)(mb_x * 8 + px);
+                    cbpl[o] = cbblk[px + py * 8];
+                    crpl[o] = crblk[px + py * 8];
+                }
         }
     }
+    if (decoded_mb != total_mb) goto done;
+    if (br.pos > br.total_bits || (br.total_bits - br.pos) > 64u) goto done;
 
+    int clean = post && (post->deblock > 0 || post->smooth_chroma);
+    if (post && post->deblock > 0) {
+        deblock_params dp = deblock_for(qscale, post->deblock);
+        deblock_plane(ypl, width, height, 1, &dp);
+        deblock_plane(cbpl, cw, ch, 0, &dp);
+        deblock_plane(crpl, cw, ch, 0, &dp);
+    }
+    int smooth = post && post->smooth_chroma;
+
+    for (int y = 0; y < height; y++) {
+        uint8_t *dst = rgb_out + (size_t)y * (size_t)width * 3u;
+        for (int x = 0; x < width; x++) {
+            int y_val = ypl[(size_t)y * (size_t)width + (size_t)x];
+            int cb, cr;
+            if (smooth) {
+                cb = round16(chroma_at(cbpl, cw, ch, x, y));
+                cr = round16(chroma_at(crpl, cw, ch, x, y));
+            } else {
+                size_t o = (size_t)(y >> 1) * (size_t)cw + (size_t)(x >> 1);
+                cb = cbpl[o];
+                cr = crpl[o];
+            }
+            int r = y_val + (((359 * cr) + 0x80) >> 8);
+            int g = y_val + ((((-88 * cb) & ~0x1F) + ((-183 * cr) & ~0x07) + 0x80) >> 8);
+            int b = y_val + (((454 * cb) + 0x80) >> 8);
+            if (clean) {
+                /* Satura em vez de dar a volta em 9 bits como o hardware. */
+                r = clamp_int(r, -128, 127);
+                g = clamp_int(g, -128, 127);
+                b = clamp_int(b, -128, 127);
+            } else {
+                r = mask9_clamp_s8(r);
+                g = mask9_clamp_s8(g);
+                b = mask9_clamp_s8(b);
+            }
+            dst[x * 3 + 0] = (uint8_t)(r ^ 0x80);
+            dst[x * 3 + 1] = (uint8_t)(g ^ 0x80);
+            dst[x * 3 + 2] = (uint8_t)(b ^ 0x80);
+        }
+    }
+    rc = 0;
+
+done:
     if (stats) {
         stats->macroblocks = decoded_mb;
         stats->bits_used = br.pos;
         stats->bits_total = br.total_bits;
     }
-    if (decoded_mb != total_mb) return -1;
-    if (br.pos > br.total_bits || (br.total_bits - br.pos) > 64u) return -1;
-    return 0;
+    free(ypl);
+    free(cbpl);
+    free(crpl);
+    return rc;
 }

@@ -342,6 +342,9 @@ typedef struct {
     uint16_t chunks_seen;
 } str_frame_asm;
 
+/* Limpeza do quadro antes de ampliar (ver mdec_v2.h). Padrão dos pacotes HD. */
+static mdec_post g_post = {2, 1};
+
 static int flush_str_frame(str_frame_asm *fa, const char *frames_dir, FILE *csv_fp,
                            uint32_t *out_idx, uint32_t *movie_w, uint32_t *movie_h,
                            uint32_t *decode_errors, uint64_t *total_k_over)
@@ -368,7 +371,8 @@ static int flush_str_frame(str_frame_asm *fa, const char *frames_dir, FILE *csv_
     if (!rgb) return -1;
 
     mdec_stats st;
-    int rc = mdec_decode_v2(fa->buf, fa->used_size, (int)fa->width, (int)fa->height, rgb, &st);
+    int rc = mdec_decode_v2_ex(fa->buf, fa->used_size, (int)fa->width, (int)fa->height, rgb, &st,
+                               &g_post);
     *total_k_over += st.k_overflows;
     if (rc != 0) {
         fprintf(stderr, "erro MDEC no quadro %u (mb=%u, bits=%u/%u)\n",
@@ -579,6 +583,26 @@ int fmv_extract_cmd(int raw_argc, char **raw_argv)
             filter = argv[++i];
         } else if (strncmp(argv[i], "--movie=", 8) == 0) {
             filter = argv[i] + 8;
+        } else if (strcmp(argv[i], "--deblock") == 0) {
+            const char *v = i + 1 < argc ? argv[++i] : "";
+            if (strlen(v) != 1 || v[0] < '0' || v[0] > '3') {
+                fprintf(stderr, "fmv-extract: --deblock aceita 0 a 3\n");
+                fmv_free_utf8_argv(argc, argv);
+                return 2;
+            }
+            g_post.deblock = v[0] - '0';
+        } else if (strcmp(argv[i], "--chroma") == 0) {
+            const char *v = i + 1 < argc ? argv[++i] : "";
+            if (strcmp(v, "smooth") == 0) g_post.smooth_chroma = 1;
+            else if (strcmp(v, "nearest") == 0) g_post.smooth_chroma = 0;
+            else {
+                fprintf(stderr, "fmv-extract: --chroma aceita smooth ou nearest\n");
+                fmv_free_utf8_argv(argc, argv);
+                return 2;
+            }
+        } else if (strcmp(argv[i], "--raw") == 0) {
+            g_post.deblock = 0;
+            g_post.smooth_chroma = 0;
         } else if (!disc_path) {
             disc_path = argv[i];
         } else if (!outdir) {
@@ -590,7 +614,8 @@ int fmv_extract_cmd(int raw_argc, char **raw_argv)
         }
     }
     if (!disc_path || !outdir) {
-        fprintf(stderr, "uso: kdtool fmv-extract <disco.cue|bin> <dir_saida> [--movie NOME]\n");
+        fprintf(stderr, "uso: kdtool fmv-extract <disco.cue|bin> <dir_saida> [--movie NOME]\n"
+                        "       [--deblock 0-3] [--chroma smooth|nearest] [--raw]\n");
         fmv_free_utf8_argv(argc, argv);
         return 2;
     }

@@ -257,7 +257,8 @@ def check_fmv(kd: str, t: Path) -> tuple[bool, str]:
     cue.write_text(f'FILE "{disc.name}" BINARY\n TRACK 01 MODE2/2352\n INDEX 01 00:00:00\n',
                    encoding="utf-8")
     out, hd, root = t / "out", t / "HD frames", t / "pack"
-    run(kd, "fmv-extract", str(cue), str(out), "--movie", "TEST")
+    # --raw keeps the exact PS1 output that the asserts below check.
+    run(kd, "fmv-extract", str(cue), str(out), "--movie", "TEST", "--raw")
     movie = out / "TEST"
     assert json.loads((movie / "movie.json").read_bytes()) == dict(
         name="TEST", lba_lo=20, lba_hi=26, fps_num=15, fps_den=1, width=320, height=240, frames=2)
@@ -271,6 +272,13 @@ def check_fmv(kd: str, t: Path) -> tuple[bool, str]:
     # 16-bit VLC (run 27, level 1) places the coefficient at horizontal frequency 7.
     assert second[24:27] == bytes([129]*3), second[24:27]
     assert second[16*3] == 131 and second[16*960] == 127
+    # The default clean-up (deblocking, smooth chroma) keeps cell averages close,
+    # because the runtime recognises frames by a coarse luma signature.
+    clean = t / "clean"
+    run(kd, "fmv-extract", str(cue), str(clean), "--movie", "TEST")
+    soft = native_rgb(clean / "TEST" / "frames" / "000001.png")
+    assert soft != second
+    assert max(abs(a - b) for a, b in zip(signature(soft), signature(second))) <= 2
     hd.mkdir()
     for i in range(3):
         (hd / f"{i:06}.png").write_bytes(src[i % 2].read_bytes())
