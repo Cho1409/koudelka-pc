@@ -1939,7 +1939,7 @@ static void page_install() {
         }
     }
     ImGui::Spacing();
-    ImGui::Checkbox(T("Delete temporary build files at the end (frees space)"), &g_inst_cleanup);
+    ImGui::Checkbox(T("Delete the build tools and temporary files at the end (frees about 1 GB)"), &g_inst_cleanup);
     ImGui::Spacing();
     ImGui::BeginDisabled(g_inst_discs[0].empty());
     if (big_button("Install", ImVec2(240, 56), true)) install_start(g_dir, g_inst_discs, g_inst_cleanup);

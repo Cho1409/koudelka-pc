@@ -85,22 +85,53 @@ bool copy_big(const fs::path& from, const fs::path& to, float base, float span) 
     return CopyFileExW(from.wstring().c_str(), to.wstring().c_str(), copy_progress, &c, &cancel, 0) != 0;
 }
 
-// Leva um disco (.cue, .bin ou .chd) para disc/Koudelka (<versão>) (Disc N).cue.
-bool prepare_disc(const fs::path& dir, int n, const std::string& src_u8, float base, float span) {
+// Hardlink quando o original está no mesmo volume (não ocupa espaço de novo e
+// continua valendo se o jogador apagar o original); senão, cópia.
+bool link_or_copy(const fs::path& from, const fs::path& to, float base, float span) {
+    std::error_code ec;
+    fs::remove(to, ec);
+    if (CreateHardLinkW(to.wstring().c_str(), from.wstring().c_str(), nullptr)) {
+        log_line("Hardlink: " + U8(to.filename()));
+        return true;
+    }
+    return copy_big(from, to, base, span);
+}
+
+// Apaga de disc/ os arquivos do disco N (qualquer formato), menos `keep`.
+void remove_disc_files(const fs::path& dir, const std::string& name, const fs::path& keep = {}) {
+    std::error_code ec;
+    for (const auto& e : fs::directory_iterator(dir / "disc", ec)) {
+        if (e.path().filename().u8string().rfind(name, 0) != 0) continue;
+        if (!keep.empty() && fs::equivalent(e.path(), keep, ec)) continue;
+        fs::remove(e.path(), ec);
+    }
+}
+
+// Leva um disco para disc/: um .chd fica como está (disc/Koudelka (<versão>) (Disc N).chd,
+// metade do tamanho de um BIN; o runtime lê CHD); .cue e .bin viram
+// disc/Koudelka (<versão>) (Disc N).cue com os .bin ao lado. `kept` recebe o arquivo
+// que o jogo usa.
+bool prepare_disc(const fs::path& dir, int n, const std::string& src_u8, float base, float span, fs::path& kept) {
     fs::path src = fs::u8path(src_u8);
     const std::string name = disc_name(g_region, n);
     fs::path out = dir / "disc";
     std::error_code ec;
     fs::create_directories(out, ec);
     fs::path cue = out / (std::string(name) + ".cue");
+    fs::path chd = out / (std::string(name) + ".chd");
     std::string ext = lower(src.extension().string());
-    if (fs::equivalent(src, cue, ec)) return true;
+    if (fs::equivalent(src, cue, ec)) { kept = cue; return true; }
+    if (fs::equivalent(src, chd, ec)) { kept = chd; return true; }  // também um hardlink já feito
     log_line("Disco " + std::to_string(n) + ": " + src_u8);
     if (ext == ".chd") {
-        std::wstring cmd = L"\"" + (dir / "setup" / "kdtool.exe").wstring() + L"\" tocue \"" + src.wstring() +
-                           L"\" \"" + cue.wstring() + L"\"";
-        set_progress(base, TF("Converting disc %d (CHD)...", n));
-        return run(cmd, dir, {}, nullptr) == 0 && fs::exists(cue);
+        set_progress(base, TF("Copying disc %d...", n));
+        remove_disc_files(dir, name, src);
+        if (!link_or_copy(src, chd, base, span)) {
+            log_line("Falha ao copiar " + src_u8);
+            return false;
+        }
+        kept = chd;
+        return true;
     }
     std::vector<fs::path> bins;
     std::vector<std::string> cue_lines;
@@ -133,8 +164,9 @@ bool prepare_disc(const fs::path& dir, int n, const std::string& src_u8, float b
             std::string bn = name + (bins.size() > 1 ? " (Track " + std::to_string(k + 1) + ")" : "") + ".bin";
             fs::path dst = out / fs::u8path(bn);
             set_progress(base, TF("Copying disc %d...", n));
+            if (k == 0) fs::remove(chd, ec);  // um CHD antigo deste disco
             if (!fs::equivalent(bins[k], dst, ec) &&
-                !copy_big(bins[k], dst, base + span * k / bins.size(), span / bins.size())) {
+                !link_or_copy(bins[k], dst, base + span * k / bins.size(), span / bins.size())) {
                 log_line("Falha ao copiar " + U8(bins[k]));
                 return false;
             }
@@ -146,6 +178,7 @@ bool prepare_disc(const fs::path& dir, int n, const std::string& src_u8, float b
     }
     std::ofstream f(cue, std::ios::binary);
     f << out_cue;
+    kept = cue;
     return (bool)f;
 }
 
@@ -197,6 +230,13 @@ bool stage_region(const fs::path& src, int region) {
     return true;
 }
 
+// Ferramentas de compilação: só servem para recompilar. Cada atualização do jogo
+// traz o pacote inteiro de novo, então podem sair depois de uma build boa.
+void remove_build_tools(const fs::path& dir) {
+    std::error_code ec;
+    for (const char* d : {"source", "toolchain", "deps", "tmp-disc"}) fs::remove_all(dir / "setup" / d, ec);
+}
+
 void copy_tree(const fs::path& from, const fs::path& to, bool overwrite) {
     std::error_code ec;
     for (auto it = fs::recursive_directory_iterator(from, ec); it != fs::recursive_directory_iterator(); ++it) {
@@ -235,10 +275,11 @@ void worker(fs::path dir, std::array<std::string, 4> discs, bool cleanup) {
     int count = 0;
     for (auto& d : discs) count += !d.empty();
     int done = 0;
+    std::array<fs::path, 4> kept;
     for (int i = 0; i < 4; ++i) {
         if (discs[i].empty()) continue;
         if (g_cancel) return fail("");
-        if (!prepare_disc(dir, i + 1, discs[i], (float)done / count, 1.0f / count)) {
+        if (!prepare_disc(dir, i + 1, discs[i], (float)done / count, 1.0f / count, kept[i])) {
             { std::lock_guard<std::mutex> k(g_mu); g_st.bad_disc = i + 1; }
             return fail(TF("Could not prepare disc %d. See the log.", i + 1));
         }
@@ -250,7 +291,24 @@ void worker(fs::path dir, std::array<std::string, 4> discs, bool cleanup) {
     set_step(1, T("Reading the disc and translating the game's code to C..."));
     if (!stage_region(src, g_region))
         return fail(T("The setup files are incomplete. Reinstall Koudelka PC."));
-    fs::path disc1 = dir / "disc" / (disc_name(g_region, 1) + ".cue");
+    // O title.py lê BIN/CUE: um disco 1 em CHD vira um BIN temporário em
+    // setup/tmp-disc, apagado depois da build.
+    fs::path disc1 = kept[0];
+    fs::path tmp_disc = setup / "tmp-disc";
+    std::error_code tec;
+    fs::remove_all(tmp_disc, tec);
+    if (lower(disc1.extension().string()) == ".chd") {
+        fs::create_directories(tmp_disc, tec);
+        fs::path cue = tmp_disc / fs::u8path(disc_name(g_region, 1) + ".cue");
+        set_progress(0.01f, TF("Converting disc %d (CHD)...", 1));
+        std::wstring conv = L"\"" + (setup / "kdtool.exe").wstring() + L"\" tocue \"" + fs::relative(disc1, dir).wstring() +
+                            L"\" \"" + fs::relative(cue, dir).wstring() + L"\"";
+        if (run(conv, dir, {}, nullptr) != 0 || !fs::exists(cue)) {
+            fs::remove_all(tmp_disc, tec);
+            return fail(TF("Could not prepare disc %d. See the log.", 1));
+        }
+        disc1 = cue;
+    }
     std::wstring py = (tc / "python" / "python.exe").wstring();
     std::wstring cmd = L"\"" + py + L"\" psxrecomp\\tools\\title.py build --project-root . --mode release --disc \"" +
                        disc1.wstring() + L"\" \"--cmake-arg=-DPSXRECOMP_BIOS_STEMS=OpenBIOS\" "
@@ -308,6 +366,7 @@ void worker(fs::path dir, std::array<std::string, 4> discs, bool cleanup) {
                  });
     watch_stop = true;
     watcher.join();
+    fs::remove_all(tmp_disc, tec);
     if (g_cancel) return fail("");
     fs::path out = src / "build" / "release";
     if (rc != 0 || !fs::exists(out / "Koudelka.exe"))
@@ -319,6 +378,19 @@ void worker(fs::path dir, std::array<std::string, 4> discs, bool cleanup) {
     fs::copy_file(out / "Koudelka.exe", dir / "KoudelkaPC.exe", fs::copy_options::overwrite_existing, ec);
     if (ec) return fail(TF("Could not copy KoudelkaPC.exe: %s", ec.message().c_str()));
     fs::copy_file(out / "game.toml", dir / "KoudelkaPC.game.toml", fs::copy_options::overwrite_existing, ec);
+    {
+        // A lista de discos aponta para o que ficou em disc/ (.cue ou .chd).
+        std::vector<std::string> list = read_disc_list(dir / "KoudelkaPC.game.toml");
+        list.resize(4);
+        for (int i = 0; i < 4; ++i) {
+            const std::string nm = disc_name(g_region, i + 1);
+            fs::path p = kept[i];
+            if (p.empty() && fs::exists(dir / "disc" / fs::u8path(nm + ".chd"))) p = dir / "disc" / fs::u8path(nm + ".chd");
+            if (p.empty()) p = dir / "disc" / fs::u8path(nm + ".cue");
+            list[i] = fs::relative(p, dir, ec).generic_u8string();
+        }
+        write_disc_list(dir / "KoudelkaPC.game.toml", list);
+    }
     for (const char* f : {"input.ini", "keybinds.ini"})
         if (!fs::exists(dir / f)) fs::copy_file(out / f, dir / f, ec);
     set_progress(0.4f);
@@ -327,8 +399,8 @@ void worker(fs::path dir, std::array<std::string, 4> discs, bool cleanup) {
     fs::create_directories(dir / "saves", ec);
     set_progress(0.8f);
     if (cleanup) {
-        log_line("Apagando os arquivos temporários da compilação...");
-        fs::remove_all(src / "build", ec);
+        log_line("Apagando os arquivos da compilação e as ferramentas (setup\\source, setup\\toolchain)...");
+        remove_build_tools(dir);
     }
     set_progress(1, T("Ready."));
     std::lock_guard<std::mutex> k(g_mu);
@@ -397,8 +469,13 @@ int install_headless(const fs::path& dir, const std::array<std::string, 4>& disc
 // ---------------------------------------------------------------- RecompLauncher
 namespace {
 
+// Cópia guardada em disc/ (keeps_copy): o .chd ou o .cue do disco N, ou "".
 std::string disc_cue(const fs::path& dir, int region, int n) {
-    return U8(dir / "disc" / (disc_name(region, n) + ".cue"));
+    for (const char* ext : {".chd", ".cue"}) {
+        fs::path p = dir / "disc" / fs::u8path(disc_name(region, n) + ext);
+        if (fs::exists(p)) return U8(p);
+    }
+    return "";
 }
 
 }  // namespace
@@ -411,23 +488,26 @@ int install_prepare(const fs::path& dir, std::array<std::string, 4> discs) {
     std::error_code ec;
     bool any = false;
     for (auto& d : discs) any |= !d.empty();
+    TextDoc sd;
+    const bool stamped = sd.load(stamp);
+    bool built = fs::exists(dir / "KoudelkaPC.exe") && stamped && !sd.lines.empty() && trim(sd.lines[0]) == want;
+    // Já compilado nesta versão: sem disco novo, ou sem as ferramentas (apagadas
+    // depois da build), não há o que refazer.
+    if (built && (!any || !install_available(dir))) {
+        remove_build_tools(dir);  // uma reinstalação traz o setup de novo
+        console_line("progress 1 Already built");
+        return 0;
+    }
     if (!any) {
-        TextDoc st;
-        const bool stamped = st.load(stamp);
-        if (fs::exists(dir / "KoudelkaPC.exe") && stamped && !st.lines.empty() && trim(st.lines[0]) == want) {
-            console_line("progress 1 Already built");
-            return 0;
-        }
         // Sem disco escolhido (keeps_copy): recompila a partir da cópia em disc/,
         // da versão da última build (linha "region" da marca) ou da primeira achada.
         int region = -1;
-        for (const auto& l : st.lines)
+        for (const auto& l : sd.lines)
             if (trim(l).rfind("region ", 0) == 0) region = region_by_id(trim(l).substr(7));
         for (int r = 0; region < 0 && r < kRegionCount; ++r)
-            if (fs::exists(fs::u8path(disc_cue(dir, r, 1)))) region = r;
+            if (!disc_cue(dir, r, 1).empty()) region = r;
         if (region < 0) region = 0;
-        for (int n = 1; n <= 4; ++n)
-            if (fs::exists(fs::u8path(disc_cue(dir, region, n)))) discs[n - 1] = disc_cue(dir, region, n);
+        for (int n = 1; n <= 4; ++n) discs[n - 1] = disc_cue(dir, region, n);
         if (discs[0].empty()) {
             console_line("wrong-input disc1 Pick your Koudelka Disc 1 (.cue, .chd or .bin).");
             return 1;
