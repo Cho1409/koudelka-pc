@@ -182,7 +182,7 @@ README). Gráficos e som vão para `settings.toml` (`[video]`/`[audio]`: os mods
 Fundos originais (três imagens góticas que o Adso mandou: catedral, foyer e pátio; sem arte do jogo) em `packaging/launcher_bg/`; vão no pacote. A arte em `Koudelka_Art/` não é mais usada.
 Teste sem janela: `"Koudelka Launcher.exe" --shots <pasta> [--lang ja]` (en, pt-BR, ja, ru, zh-CN).
 Pacote do jogador (nada do jogo é distribuído): `tools/launcher/package.py` gera
-`dist/KoudelkaPC_Setup` (~700 MB: launcher, toolchain, código via git archive
+`dist/KoudelkaPC_Setup` (~450 MB, zip ~137 MB; o `package.py` poda o que o build não usa: launcher, toolchain, código via git archive
 HEAD, libwebp, kdtool e um `git.exe` falso). Sem `KoudelkaPC.exe`, o launcher
 abre na página Instalação e recompila a partir do disco do jogador
 (`--install <disco1> [...]` sem janela; log em `setup/install.log`). Testado do
