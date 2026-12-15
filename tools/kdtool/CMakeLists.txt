@@ -3,6 +3,11 @@
 cmake_minimum_required(VERSION 3.20)
 project(kdtool C)
 
+# Sem tipo de build o CMake compila sem otimização, e os pacotes HD ficam lentos.
+if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
+    set(CMAKE_BUILD_TYPE Release CACHE STRING "" FORCE)
+endif()
+
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_C_STANDARD_REQUIRED ON)
 
