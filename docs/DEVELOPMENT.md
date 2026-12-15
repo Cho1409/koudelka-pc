@@ -184,6 +184,26 @@ com a ferramenta que preferir e monta o pacote.
 O contorno dos objetos da frente continua o do PS1, porque a transparência vem dos
 texels originais. Formato MDT e nomes dos arquivos: comentários em `tools/kdtool/bg_*.c`.
 
+### Vídeos em HD feitos pelo jogador
+
+Nenhum vídeo do jogo é distribuído: cada pessoa extrai do próprio disco, amplia os
+quadros e monta o pacote para o `fmv_hd` do psxrecomp.
+
+1. `kdtool fmv-extract <disco.cue|bin> <saida> [--movie SC00]`: uma pasta por filme de
+   `/MOVIE`, com `frames/000000.png` (320x240), `frames.csv` (setores de cada quadro) e
+   `movie.json`.
+2. Amplie os quadros para outra pasta, com os mesmos números (PNG ou JPG, a partir de 0).
+   Com quadros intermediários, use `--sub N`: o número é `quadro * N + k`.
+3. `kdtool fmv-pack <saida>/SC00 <quadros_hd> <fmv_hd> [--sub N] [--quality 90]`: grava
+   `<fmv_hd>/SC00` e acrescenta o nome ao `liste.txt`.
+4. Ponha a pasta `fmv_hd` ao lado do executável, ou aponte `PSX_FMV_HD_DIR` para ela. Só
+   vale no OpenGL.
+
+`--lba-offset` (24 setores por padrão) compensa o tempo entre ler um quadro e mostrá-lo.
+Medido na abertura (SC00): com 23 a 25 o runtime aceitou todos os quadros; com 20 ou 30,
+perdeu parte. Comando `fmv_hd` do servidor de debug: `misses` deve ficar parado durante o
+filme. Os 4 discos têm 21 filmes ao todo (o runtime aceita até 64 por pasta).
+
 ## Testes
 
 Um comando roda o mesmo fluxo do CI, sem nada do jogo:
