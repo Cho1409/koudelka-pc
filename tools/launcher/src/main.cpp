@@ -38,6 +38,8 @@
 #include "store.hpp"
 #include "default_cheats.h"
 #include "install.hpp"
+#include "proc.hpp"
+#include "hdpacks.hpp"
 #include "discscan.hpp"
 #include "lang.hpp"
 #include "tinyfiledialogs.h"
@@ -349,6 +351,11 @@ static const int k_widths[] = {960, 1280, 1600, 1920, 2560, 2880};
 static int g_boot_disc = 0;
 static bool g_backup_on_play = true;
 static bool g_close_on_play = false;
+static hd::Status g_hd;
+static bool g_hd_movies = true;
+static bool g_hd_refresh = true, g_have_bg, g_have_movies;
+static bool g_hd_tools[2];
+static int g_hd_disc_count;
 
 struct Cheat { std::string name, codes; bool on = false; };
 static std::vector<Cheat> g_cheats;
@@ -599,6 +606,22 @@ static int use_disc_folder(const std::string& folder_u8, bool verbose) {
     return s.count;
 }
 
+static void load_discs() {
+    g_discs = read_disc_list(game_toml());
+    if (g_discs.empty()) g_discs.push_back("disc/Koudelka (USA) (Disc 1).cue");
+    d_discs = false;
+    g_disc_folder = unquote(g_lini.get("launcher", "disc_folder"));
+    // Discos movidos ou renomeados: procura de novo na pasta escolhida.
+    if (!g_disc_folder.empty()) {
+        bool missing = false;
+        for (const auto& d : g_discs) missing |= !fs::exists(g_dir / fs::u8path(d));
+        if (missing && use_disc_folder(g_disc_folder, false) > 0 && d_discs) {
+            write_disc_list(game_toml(), g_discs);
+            d_discs = false;
+        }
+    }
+}
+
 static void load_all() {
     g_settings_existed = g_settings.load(P("settings.toml"));
     TextDoc gt;
@@ -633,23 +656,13 @@ static void load_all() {
     g_cfg.load(P("config.ini"));
 
     g_lini.load(P("launcher.ini"));
+    g_hd_movies = g_lini.get("launcher", "hd_movies") != "false";
+    g_hd_refresh = true;
     g_boot_disc = atoi(g_lini.get("launcher", "boot_disc").c_str());
     g_backup_on_play = g_lini.get("launcher", "backup_saves") != "false";
     g_close_on_play = g_lini.get("launcher", "close_on_play") == "true";
 
-    g_discs = read_disc_list(game_toml());
-    if (g_discs.empty()) g_discs.push_back("disc/Koudelka (USA) (Disc 1).cue");
-    d_discs = false;
-    g_disc_folder = unquote(g_lini.get("launcher", "disc_folder"));
-    // Discos movidos ou renomeados: procura de novo na pasta escolhida.
-    if (!g_disc_folder.empty()) {
-        bool missing = false;
-        for (const auto& d : g_discs) missing |= !fs::exists(g_dir / fs::u8path(d));
-        if (missing && use_disc_folder(g_disc_folder, false) > 0 && d_discs) {
-            write_disc_list(game_toml(), g_discs);
-            d_discs = false;
-        }
-    }
+    load_discs();
     g_boot_disc = std::clamp(g_boot_disc, 0, (int)g_discs.size() - 1);
     g_packages = scan_mods(P("mods"));
     load_cheats();
@@ -681,6 +694,7 @@ static bool save_all() {
     ok &= g_keys.save(P("keybinds.ini"));
     ok &= g_pad.save(P("input.ini"));
     if (!g_cfg.lines.empty()) ok &= g_cfg.save(P("config.ini"));
+    g_lini.set("launcher", "hd_movies", g_hd_movies ? "true" : "false");
     g_lini.set("launcher", "boot_disc", std::to_string(g_boot_disc));
     g_lini.set("launcher", "backup_saves", g_backup_on_play ? "true" : "false");
     g_lini.set("launcher", "close_on_play", g_close_on_play ? "true" : "false");
@@ -717,6 +731,7 @@ static bool g_running = false;
 // Inicia KoudelkaPC.exe --no-launcher com o disco de boot escolhido. 0 = ok,
 // -1 = sem exe, senão o código do GetLastError.
 static int start_game() {
+    if (g_hd.running || fs::exists(P("setup/hdpacks.lock"))) return ERROR_BUSY;
     if (g_backup_on_play) for (const auto& c : g_cards) if (c.valid) backup_card(c.path);
     fs::path exe = game_exe();
     if (!fs::exists(exe)) return -1;
@@ -747,7 +762,10 @@ static int start_game() {
     }
     std::vector<wchar_t> buf(cmd.begin(), cmd.end());
     buf.push_back(0);
-    BOOL ok = CreateProcessW(exe.wstring().c_str(), buf.data(), nullptr, nullptr, redirect, 0, nullptr,
+    std::wstring env;
+    if (!g_hd_movies) env = process_environment({{L"PSX_FMV_HD_DIR", L"0"}});
+    BOOL ok = CreateProcessW(exe.wstring().c_str(), buf.data(), nullptr, nullptr, redirect,
+                             CREATE_UNICODE_ENVIRONMENT, env.empty() ? nullptr : env.data(),
                              g_dir.wstring().c_str(), &si, &g_proc);
     DWORD err = ok ? 0 : GetLastError();
     if (redirect) CloseHandle(log);
@@ -757,6 +775,7 @@ static int start_game() {
 static void launch(SDL_Window* win) {
     if (!save_all()) status(T("Warning: could not save all settings."));
     int err = start_game();
+    if (err == ERROR_BUSY) { status(T("Another HD pack job is running.")); return; }
     if (err == -1) { status(T("KoudelkaPC.exe not found in this folder.")); return; }
     if (err) { status(TF("Failed to start the game (error %d).", err)); return; }
     g_running = true;
@@ -816,9 +835,9 @@ static void handle_capture(const SDL_Event& e) {
 }
 
 // ---------------------------------------------------------------- páginas
-enum Page { PG_HOME, PG_DISCS, PG_SAVES, PG_VIDEO, PG_SOUND, PG_CONTROLS, PG_CHEATS, PG_MODS, PG_ABOUT, PG_INSTALL, PG_COUNT };
-static const char* k_pages[PG_COUNT] = {"Home", "Discs", "Saves", "Graphics", "Sound", "Controls", "Cheats", "Mods", "About", "Install"};
-static const char* k_bg[PG_COUNT] = {"home", "discs", "saves", "video", "sound", "controls", "cheats", "mods", "about", "install"};
+enum Page { PG_HOME, PG_DISCS, PG_SAVES, PG_VIDEO, PG_SOUND, PG_CONTROLS, PG_CHEATS, PG_MODS, PG_HDPACKS, PG_ABOUT, PG_INSTALL, PG_COUNT };
+static const char* k_pages[PG_COUNT] = {"Home", "Discs", "Saves", "Graphics", "Sound", "Controls", "Cheats", "Mods", "HD Packs", "About", "Install"};
+static const char* k_bg[PG_COUNT] = {"home", "discs", "saves", "video", "sound", "controls", "cheats", "mods", "hdpacks", "about", "install"};
 static int g_page = PG_HOME;
 static bool g_need_install = false;  // sem KoudelkaPC.exe: só a página de instalação
 static SDL_Window* g_win;
@@ -857,7 +876,9 @@ static void page_home() {
     ImGui::Dummy(ImVec2(0, 8));
     ornament(420);
     ImGui::Dummy(ImVec2(0, 8));
+    ImGui::BeginDisabled(g_hd.running);
     if (big_button("Play", ImVec2(260, 64), true)) launch(g_win);
+    ImGui::EndDisabled();
     ImGui::Dummy(ImVec2(0, 16));
 
     ImGui::BeginChild("resumo", ImVec2(460, 0), ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeY);
@@ -1182,6 +1203,146 @@ static void preset(int level) {
         c->changed = true;
 }
 
+// ---------------------------------------------------------------- pacotes HD
+static void update_hd(bool wait = false) {
+    bool changed;
+    int pending = C_ires.changed && C_ires.sel >= 0 ? atoi(C_ires.values[C_ires.sel]) : 0;
+    auto result = hd::poll(g_settings, g_mods, changed, wait, pending);
+    if (changed) {
+        g_settings_existed = true;
+        s_renderer = 0;
+        d_renderer = false;
+        load_opt(C_ires);
+    }
+    if (g_hd.running && !result.running) g_hd_refresh = true;
+    g_hd = result;
+}
+
+static void refresh_hd() {
+    if (!g_hd_refresh) return;
+    g_hd_refresh = false;
+    g_hd_disc_count = 0;
+    std::error_code ec;
+    for (auto& d : g_discs)
+        if (fs::is_regular_file(g_dir / fs::u8path(d), ec)) ++g_hd_disc_count;
+    for (int i = 0; i < 2; ++i) g_hd_tools[i] = hd::installed(g_dir, hd::tools[i]);
+    g_have_bg = hd::have_pack(g_dir, false);
+    g_have_movies = hd::have_pack(g_dir, true);
+}
+
+static void start_hd(hd::Options options) {
+    if (g_hd.running) return;
+    hd::start(g_dir, g_discs, options);
+    update_hd();
+    ImGui::SetScrollY(0);
+}
+
+static void hd_options(bool movies) {
+    static int scales[] = {1, 1}, models[] = {g_hd_tools[0] ? 0 : 2, 2};
+    static int fps = 0;
+    int& scale = scales[movies];
+    int& model = models[movies];
+    bool dirty = false;
+    ImGui::PushID(movies);
+    section(movies ? "Movies" : "Backgrounds");
+    label("Upscaler");
+    ImGui::SetNextItemWidth(std::min(395.f, ImGui::GetContentRegionAvail().x));
+    combo_int("##up", &model, {"Real-ESRGAN (realesrgan-x4plus)", "Real-ESRGAN (realesrgan-x4plus-anime)",
+              movies ? "Real-ESRGAN (realesr-animevideov3)" : "Simple (no AI)"}, &dirty);
+    label("Scale");
+    ImGui::SetNextItemWidth(76);
+    combo_int("##scale", &scale, {"2x", "4x"}, &dirty);
+    if (movies) {
+        ImGui::SameLine();
+        ImGui::AlignTextToFramePadding();
+        ImGui::TextUnformatted(T("Frame rate"));
+        ImGui::SameLine();
+        ImGui::SetNextItemWidth(std::min(180.f, ImGui::GetContentRegionAvail().x));
+        combo_int("##fps", &fps, {"15 (original)", "30", "60"}, &dirty);
+    }
+    hd::Options opt;
+    opt.task = movies ? hd::Task::Movies : hd::Task::Backgrounds;
+    opt.scale = scale ? 4 : 2;
+    opt.model = model == 0 ? "x4plus" : model == 1 ? "x4plus-anime" : movies ? "realesr-animevideov3" : "simple";
+    if (movies) {
+        opt.fps = 15 << fps;
+        ImGui::PushFont(F_small);
+        para(hd::estimate(opt, std::max(1, g_hd_disc_count)).c_str(), MUTED);
+        ImGui::PopFont();
+    }
+    int missing = opt.model != "simple" && !g_hd_tools[0] ? 0 : opt.fps > 15 && !g_hd_tools[1] ? 1 : -1;
+    ImGui::BeginDisabled(missing >= 0);
+    if (big_button(movies ? "Build movie pack" : "Build background pack", ImVec2(220, 34), false)) start_hd(opt);
+    ImGui::EndDisabled();
+    if (missing >= 0) {
+        ImGui::SameLine();
+        para(TF("%s is not installed.", T(hd::tools[missing].name)).c_str(), MUTED);
+    }
+    ImGui::PopID();
+}
+
+static void page_hdpacks() {
+    refresh_hd();
+    heading("HD Packs", "Build packs on this PC from the discs selected on the Discs page.");
+    if (!g_hd.text.empty()) para(g_hd.text.c_str(), g_hd.failed ? BADC : g_hd.running ? GOLD : OKC);
+    if (g_hd.running) {
+        ImGui::ProgressBar(g_hd.progress, ImVec2(-1, 0));
+        if (ImGui::Button(T("Cancel"))) hd::cancel();
+        return;
+    }
+    section("Optional tools");
+    ImGui::PushFont(F_small);
+    bool disabled = false;
+    for (int i = 0; i < 2; ++i) {
+        const auto& tool = hd::tools[i];
+        bool installed = g_hd_tools[i];
+        ImGui::PushID(i);
+        ImGui::BeginDisabled(installed || !*tool.sha256);
+        if (ImGui::Button(T("Download"))) {
+            hd::Options opt;
+            opt.task = hd::Task::Install;
+            opt.tool = &tool;
+            start_hd(opt);
+        }
+        ImGui::EndDisabled();
+        ImGui::SameLine();
+        if (ImGui::Button(T("Project"))) SDL_OpenURL(tool.project);
+        ImGui::SameLine();
+        ImGui::TextColored(installed ? OKC : MUTED, "%s", installed ? T("Installed") : T("Not installed"));
+        ImGui::SameLine();
+        para(TF("%s · %.1f MB · %s", T(tool.name), tool.bytes/1e6, T(tool.license)).c_str());
+        ImGui::PopID();
+        disabled |= !installed && !*tool.sha256;
+    }
+    if (disabled) para(T("Downloads are disabled until the SHA-256 is verified."), MUTED);
+    ImGui::PopFont();
+    hd_options(false);
+    hd_options(true);
+}
+
+static bool toggle_switch(const char* id, bool* v);
+
+static void hd_switches() {
+    refresh_hd();
+    section("HD Packs");
+    for (bool movie : {false, true}) {
+        bool have = movie ? g_have_movies : g_have_bg;
+        bool found;
+        bool on = have && (movie ? g_hd_movies : g_mods.get_enabled(hd::package, hd::feature, &found));
+        ImGui::BeginDisabled(!have);
+        label(movie ? "HD movies" : "HD backgrounds");
+        if (toggle_switch(movie ? "##movies" : "##bg", &on)) {
+            if (movie) g_hd_movies = on;
+            else g_mods.set_enabled(hd::package, hd::feature, on);
+        }
+        ImGui::EndDisabled();
+        if (!have) {
+            ImGui::SameLine();
+            para(T("Build it on the HD Packs page"), MUTED);
+        }
+    }
+}
+
 static void page_video() {
     heading("Graphics", "Resolution, window and filters. Changes apply the next time the game starts.");
     ImGui::TextColored(MUTED, "%s", T("Presets:"));
@@ -1203,6 +1364,7 @@ static void page_video() {
     label("Vertical sync");
     combo_int("##vs", &s_vsync, {"Off", "On", "VRR (G-Sync / FreeSync)"}, &d_vsync);
 
+    hd_switches();
     section("Motion");
     label("Character animation");
     {
@@ -1218,7 +1380,7 @@ static void page_video() {
     section("Image");
     label("Internal resolution");
     combo_choice("##ires", C_ires);
-    help("Renders the 3D models at a higher resolution. Koudelka's backgrounds are pre-rendered and stay at 320x240.");
+    help("Renders 3D models at a higher resolution. Use HD Packs to upscale backgrounds.");
     label("Geometry correction (PGXP)");
     combo_choice("##geom", C_geom);
     help("Removes the wobble from 3D polygons.");
@@ -1809,6 +1971,8 @@ static void draw_frame(ImVec2 size) {
     ornament(side - 36);
     ImGui::Dummy(ImVec2(0, 4));
     ImGui::PushFont(F_side);
+    const float row_h = std::min(34.f, (size.y - 64 - ImGui::GetCursorPosY()) /
+                                  (g_need_install ? PG_COUNT : PG_COUNT-1) - ImGui::GetStyle().ItemSpacing.y);
     for (int i = 0; i < PG_COUNT; ++i) {
         if (i == PG_INSTALL && !g_need_install) continue;
         bool sel = g_page == i;
@@ -1816,9 +1980,9 @@ static void draw_frame(ImVec2 size) {
         ImVec2 p = ImGui::GetCursorScreenPos();
         ImGui::PushStyleColor(ImGuiCol_Text, sel ? GOLD : PARCH);
         ImGui::PushStyleColor(ImGuiCol_Header, ImVec4(0.35f, 0.06f, 0.05f, 0.75f));
-        if (ImGui::Selectable((std::string(T(k_pages[i])) + "###pg" + std::to_string(i)).c_str(), sel, 0, ImVec2(side - 36, 34))) { g_page = i; g_cap = CAP_NONE; }
+        if (ImGui::Selectable((std::string(T(k_pages[i])) + "###pg" + std::to_string(i)).c_str(), sel, 0, ImVec2(side - 36, row_h))) { g_page = i; g_cap = CAP_NONE; g_hd_refresh = true; }
         ImGui::PopStyleColor(2);
-        if (sel) dl->AddRectFilled(ImVec2(p.x - 18, p.y), ImVec2(p.x - 14, p.y + 34), U(GOLD));
+        if (sel) dl->AddRectFilled(ImVec2(p.x - 18, p.y), ImVec2(p.x - 14, p.y + row_h), U(GOLD));
         ImGui::EndDisabled();
     }
     ImGui::PopFont();
@@ -1867,6 +2031,7 @@ static void draw_frame(ImVec2 size) {
         case PG_CONTROLS: page_controls(); break;
         case PG_CHEATS: page_cheats(); break;
         case PG_MODS: page_mods(); break;
+        case PG_HDPACKS: page_hdpacks(); break;
         case PG_ABOUT: page_about(); break;
         case PG_INSTALL: page_install(); break;
     }
@@ -1896,7 +2061,9 @@ static void draw_frame(ImVec2 size) {
     if (big_button("Save", ImVec2(w_save, 40), false)) status(save_all() ? T("Settings saved.") : T("Save failed."));
     ImGui::SameLine(x + w_quit + gap + w_save + gap);
     ImGui::SetCursorPosY(11);
+    ImGui::BeginDisabled(g_hd.running);
     if (big_button("Play", ImVec2(w_play, 52), true)) launch(g_win);
+    ImGui::EndDisabled();
     ImGui::EndDisabled();
     ImGui::PopFont();
     ImGui::End();
@@ -1957,6 +2124,14 @@ int main(int argc, char** argv) {
     wchar_t buf[MAX_PATH];
     GetModuleFileNameW(nullptr, buf, MAX_PATH);
     g_dir = fs::path(buf).parent_path();
+
+    if (argc > 1 && (!strcmp(argv[1], "--build-hd-backgrounds") || !strcmp(argv[1], "--build-hd-movies") ||
+                     !strcmp(argv[1], "--install-hd-tool"))) {
+        g_lini.load(P("launcher.ini"));
+        lang_set(lang_from_code(g_lini.get("launcher", "language")));
+        if (strcmp(argv[1], "--install-hd-tool")) load_discs();
+        return hd::headless(g_dir, g_discs, argc, argv);
+    }
 
     // Modos do RecompLauncher (recomplauncher.json), sem janela:
     //   --prepare [--disc1=<arquivo> ... --disc4=<arquivo>]   recompila a partir dos discos
@@ -2060,6 +2235,7 @@ int main(int argc, char** argv) {
 
     bool quit = false;
     while (!quit) {
+        if (g_hd.running) update_hd();
         if (g_running) {
             if (WaitForSingleObject(g_proc.hProcess, 0) == WAIT_OBJECT_0) {
                 CloseHandle(g_proc.hProcess);
@@ -2115,6 +2291,9 @@ int main(int argc, char** argv) {
         SDL_GL_SwapWindow(g_win);
     }
 
+    hd::cancel();
+    update_hd(true);
+    install_shutdown();
     ImGui_ImplOpenGL3_Shutdown();
     ImGui_ImplSDL3_Shutdown();
     ImGui::DestroyContext();

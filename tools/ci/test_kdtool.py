@@ -12,7 +12,9 @@ import json
 import struct
 import subprocess
 import sys
-import tempfile
+import shutil
+import uuid
+from contextlib import contextmanager
 import zlib
 from pathlib import Path
 
@@ -305,6 +307,18 @@ def check_fmv(kd: str, t: Path) -> tuple[bool, str]:
     return True, ""
 
 
+@contextmanager
+def test_folder():
+    # Inherit the workspace ACL. On Windows a private 0700 temp directory
+    # can deny access to the restricted token running this same test.
+    path = Path(__file__).resolve().parents[2] / "build" / ("synthetic-" + uuid.uuid4().hex)
+    path.mkdir(parents=True)
+    try:
+        yield path
+    finally:
+        shutil.rmtree(path)
+
+
 def main() -> int:
     if len(sys.argv) != 2:
         print(__doc__)
@@ -312,10 +326,7 @@ def main() -> int:
     kd = str(Path(sys.argv[1]).resolve())
     iso, files = build_iso()
     failures = 0
-    build = Path(__file__).resolve().parents[2] / "build"
-    build.mkdir(exist_ok=True)
-    with tempfile.TemporaryDirectory(dir=build) as tmp:
-        t = Path(tmp)
+    with test_folder() as t:
         (t / "test.iso").write_bytes(iso)
         (t / "test.bin").write_bytes(to_bin(iso))
         (t / "test.exe.bin").write_bytes(files["TEST.EXE"])

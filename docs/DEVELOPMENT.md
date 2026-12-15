@@ -48,11 +48,12 @@ inicia o jogo com `--no-launcher --disc <disco>`. Páginas:
 | Início | Jogar, resumo do disco, saves e resolução | — |
 | Discos | Disco de início (1 a 4); "Escolher pasta dos discos" acha os 4 discos pelo serial (SYSTEM.CNF, qualquer nome, .cue/.chd/.bin, até 2 níveis de subpasta) e grava os caminhos no `discs` do game.toml | `launcher.ini` (`disc_folder`), `KoudelkaPC.game.toml` |
 | Saves | Lista os saves dos memory cards, backup, restauração e importação (.mcr/.mcd/.gme/.vmp...); lista e apaga save states; liga o rewind | `saves/*.mcd`, `saves/backups/`, `saves/<bios>/state_*.pst`, `settings.toml` `[video] rewind*` |
-| Gráficos | Renderizador, janela, VSync, resolução interna, PGXP, filtros, CRT | `settings.toml` `[video]` |
+| Gráficos | Renderizador, janela, VSync, resolução interna, PGXP, filtros, CRT e chaves dos pacotes HD | `settings.toml` `[video]` |
 | Som | Volume e áudio aprimorado (SPU HQ) | `settings.toml` `[audio]` |
 | Controles | Teclado e controle, com captura de tecla/botão; zona morta; atalhos do jogo; velocidade e modo do avanço rápido | `keybinds.ini`, `input.ini`, `config.ini` `[KeyMap]`, `settings.toml` `[hotkeys]` |
 | Cheats | Códigos GameShark da versão americana, aplicados pelo jogo | `cheats.txt` |
 | Mods | Liga e desliga os pacotes de `mods/bundled` e `mods/installed` | `mods/state.toml` |
+| Pacotes HD | Extrai e amplia os cenários e vídeos dos discos selecionados em Discos | `mods/texture-packs/SLUS-01051/`, `fmv_hd/` |
 | Sobre | Projeto livre feito no tempo livre, links do GitHub, versões, pastas, relatório de problema (.zip em `reports/`) e créditos | — |
 
 Opções em "Padrão do jogo" não são gravadas.
@@ -92,7 +93,7 @@ python tools\launcher\package.py [--zip]   # gera dist\KoudelkaPC_Setup (~700 MB
 | `setup/toolchain/` | llvm-mingw, CMake, Ninja e Python (toolchain `cmake-clang-v1`, sem os alvos ARM/x86) |
 | `setup/source/` | este repositório e os submódulos no commit atual (`git archive HEAD`) |
 | `setup/deps/libwebp/` | código do libwebp, para compilar sem internet (`FETCHCONTENT_SOURCE_DIR_PSX_LIBWEBP`) |
-| `setup/kdtool.exe` | converte CHD em BIN/CUE |
+| `setup/kdtool.exe` | converte CHD em BIN/CUE e extrai e empacota cenários e vídeos |
 | `setup/bin/git.exe` | stub: o build só pede a revisão do git e aceita "nogit" |
 
 Sem `KoudelkaPC.exe` na pasta, o launcher abre na página **Instalação**: o
@@ -167,6 +168,38 @@ build/kdtool/kdtool.exe tocue   "Disc/Koudelka (USA) (Disc 2).chd" "Disc/cue/dis
 
 Tudo em `extracted/`, `Disc/` e `build/` fica fora do git.
 
+### Pacotes HD no launcher
+
+**Pacotes HD** usa a mesma lista da página Discos. O launcher procura `kdtool.exe`
+em `setup/`, junto do launcher e em `../kdtool/`, nessa ordem. Os modos sem janela
+usam o mesmo processamento da interface, imprimem `progress <0-1> <texto>` em UTF-8
+e saem com 0 ou 1. Em caso de falha a última linha contém o erro.
+
+```powershell
+& ".\Koudelka Launcher.exe" --build-hd-backgrounds --scale 4 --upscaler simple
+& ".\Koudelka Launcher.exe" --build-hd-movies --scale 2 --fps 30 --upscaler realesr-animevideov3 --disc 1 --movie SC00
+& ".\Koudelka Launcher.exe" --install-hd-tool realesrgan
+& ".\Koudelka Launcher.exe" --install-hd-tool rife
+```
+
+Opções comuns são `--disc 1` a `4` (sem filtro usa os discos presentes), `--scale 2`
+ou `4` (padrão) e `--upscaler x4plus` ou `x4plus-anime`. Para cenários também há
+`simple`. Para vídeos há `realesr-animevideov3` (padrão), `--movie SCxx` e
+`--fps 15` (padrão), `30` ou `60`. O log fica em `setup/hdpacks.log`. O launcher
+executa uma tarefa por vez. Cancelar ou fechar encerra os processos do Job Object
+e limpa a área temporária criada para cada disco. Se o launcher for encerrado à
+força, a tarefa seguinte apaga as sobras `setup/hd-XXXXXXXX-XXXX`.
+
+O pacote do jogador não inclui ferramentas de IA nem conteúdo do jogo. Os ZIPs
+opcionais do Real-ESRGAN e do RIFE só são pedidos pelo botão ou por
+`--install-hd-tool`. URL, tamanho e SHA-256 ficam fixados em
+`tools/launcher/src/hdpacks.hpp` (com o hash vazio, o download é recusado). O
+WinHTTP aceita apenas HTTPS. O launcher confere tamanho e hash antes de
+extrair com o `tar.exe` do Windows. Usa `RECOMPLAUNCHER_DATA` ou, na ausência
+dessa variável, `recompdata/` ao lado do launcher. O arquivo parcial fica em
+`cache/` e a pasta instalada em `tools/realesrgan/` ou `tools/rife/` dentro
+desse diretório. A busca pelo executável aceita uma subpasta do ZIP.
+
 ### Cenários em HD feitos pelo jogador
 
 Nenhuma imagem do jogo é distribuída: cada pessoa extrai do próprio disco, amplia
@@ -180,6 +213,21 @@ com a ferramenta que preferir e monta o pacote.
 3. `kdtool bg-pack <extraido> <ampliado> <pacote>/replacements --scale N` (1 a 16).
 4. Ligue o mod `psx.enhancement.hd-textures` com `replacements = "true"` e a pasta
    `<pacote>`, em OpenGL, com resolução interna de pelo menos N vezes.
+
+O launcher agrupa até 24 vistas por lote e dá um número único a cada camada.
+Antes de ampliar, preenche as partes vazias das camadas (menos as luzes, `blend` 2) com a cena montada,
+para a IA não criar emendas no recorte (a máscara final vem dos texels do PS1).
+Depois da ampliação em lote, restaura os nomes e executa o `bg-pack`. Os dois
+modelos x4plus sempre rodam a 4x. Para obter 2x, o launcher calcula a média de
+cada bloco 2×2 com alfa pré-multiplicado. Em modo simples, a pasta de camadas
+ampliadas fica vazia e o kdtool usa o vizinho mais próximo.
+
+Os nomes por hash permitem mesclar os lotes e os discos em `replacements/`.
+As marcas em `setup/hd-backgrounds/` permitem pular lotes completos. Ao terminar,
+o launcher liga `hd-textures`, grava `replacements = "true"` e `dump = "false"`
+em `[feature.values]` e o caminho UTF-8 da pasta acima de `replacements/` em
+`[feature.resources]`, chave `pack`. Seleciona OpenGL e eleva a resolução interna
+se necessário, respeitando o padrão de 4x do runtime.
 
 O contorno dos objetos da frente continua o do PS1, porque a transparência vem dos
 texels originais. Formato MDT e nomes dos arquivos: comentários em `tools/kdtool/bg_*.c`.
@@ -198,6 +246,28 @@ quadros e monta o pacote para o `fmv_hd` do psxrecomp.
    `<fmv_hd>/SC00` e acrescenta o nome ao `liste.txt`.
 4. Ponha a pasta `fmv_hd` ao lado do executável, ou aponte `PSX_FMV_HD_DIR` para ela. Só
    vale no OpenGL.
+
+Para cada CHD, o launcher roda `tocue` uma vez. Lista os STRs com `kdtool ls`
+e processa um filme por vez. A previsão inicial considera 12 mil quadros por
+disco e um filme de 4.500 quadros. O cálculo de espaço livre é refinado pelo
+tamanho dos STRs pendentes (10 setores por quadro) e pelo número real de quadros
+após a extração. O tempo varia conforme a GPU e o modelo.
+
+O RIFE usa `-m rife-v4.6 -n <quadros × sub>` para 30 ou 60 fps. O arquivo
+`i+1` passa a ser o quadro `i`. O `fmv-pack` grava em uma pasta isolada. Só
+depois do sucesso o launcher troca a pasta do filme e atualiza `liste.txt`
+atomicamente. A marca `hdpack.txt` registra modelo, escala, taxa e quantidade
+de quadros. Isso evita refazer o SC00 nos demais discos. Em `launcher.ini`,
+`[launcher] hd_movies = false` faz Jogar e `--play` passarem `PSX_FMV_HD_DIR=0`
+somente ao processo do jogo.
+
+Medido com o disco 1 numa RTX 5070: cenários a 4x com `x4plus`, cerca de 7 min e
+769 MB (2.065 imagens); SC00 a 2x e 60 fps com `realesr-animevideov3`, 108 s e
+189 MB (5.700 quadros). No jogo, `fmv_hd` manteve `misses` parado durante o filme e
+`hd_textures` aplicou mais de 98% dos desenhos que casaram com o pacote.
+
+O runtime reconhece o cenário no envio para a VRAM. Depois de carregar um save state,
+ele continua em 320x240 até o jogo trocar de vista. Abrir e fechar o menu não basta.
 
 `--lba-offset` (24 setores por padrão) compensa o tempo entre ler um quadro e mostrá-lo.
 Medido na abertura (SC00): com 23 a 25 o runtime aceitou todos os quadros; com 20 ou 30,
@@ -221,7 +291,12 @@ powershell -ExecutionPolicy Bypass -File tools\test.ps1
 3. kdtool: compila e roda `tools/ci/test_kdtool.py`, que monta um disco ISO9660
    sintético (.iso e .bin Mode2) com um PS-X EXE falso e confere `info`, `ls`,
    `extract`, `dump`, `exe` e `funcs`.
-4. Launcher: compila e salva as 9 páginas nos 5 idiomas (`--shots`) em
+4. Launcher: compila e roda `tools/ci/test_hdpacks.py` com discos sintéticos e
+   ferramentas simuladas, sem rede nem GPU. Confere também o cancelamento de uma
+   árvore de processos. Se o Ninja travar no ambiente restrito do Windows, use
+   `$env:CMAKE_GENERATOR = "MinGW Makefiles"` para compilar em `build/test/make/`
+   com o mesmo Clang.
+5. Salva as 10 páginas nos 5 idiomas (`--shots`) em
    `build\test\launcher\`. `-NoLauncherShots` pula esta parte.
 
 Com o disco do jogador, `-Game` acrescenta o teste do jogo (nunca roda no CI):

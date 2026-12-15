@@ -20,3 +20,4 @@ struct DiscScan {
 // Procura na pasta (e em subpastas, até dois níveis). Para cada disco prefere
 // .cue, depois .chd, depois .bin/.iso.
 DiscScan scan_disc_folder(const std::filesystem::path& dir);
+std::filesystem::path cue_data_track(const std::filesystem::path& cue);

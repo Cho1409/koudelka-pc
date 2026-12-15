@@ -84,14 +84,19 @@ Everything stays in the game folder.
 | Home | Play, with a summary of the boot disc, memory cards and resolution |
 | Discs | Boot disc and disc status |
 | Saves | Memory card contents, backups, restore and import; save states and rewind |
-| Graphics | Renderer, window, internal resolution, filters, presets |
+| Graphics | Renderer, window, internal resolution, filters, presets and HD pack switches |
 | Sound | Volume and enhanced audio |
 | Controls | Keyboard and controller remapping, game hotkeys, fast forward |
 | Cheats | GameShark / Action Replay codes for the US version, applied in game |
 | Mods | Mod packages |
+| HD Packs | Build 2x or 4x backgrounds and 15, 30 or 60 fps movies from your own discs |
 | About | The project, versions, folders, problem report and credits |
 
 The language selector is at the bottom of the sidebar.
+
+On **HD Packs**, choose **Simple (no AI)** to build backgrounds offline. AI upscaling needs Real-ESRGAN and 30/60 fps movies also need RIFE. These optional Vulkan tools are separate from the game. The launcher downloads them from their GitHub releases only when you click **Download**, and checks the SHA-256 before installing. No game images or movies are included or downloaded.
+
+Use **Graphics** to switch packs on or off. Both use OpenGL. You can cancel a build and run it again with the same options to reuse finished work. After loading a save state, the HD background appears at the next camera change.
 
 ![Graphics page](docs/images/launcher_graphics.jpg)
 
