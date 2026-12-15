@@ -8,7 +8,8 @@ set(CMAKE_C_STANDARD_REQUIRED ON)
 
 get_filename_component(KD_REPO_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/../.." ABSOLUTE)
 
-add_executable(kdtool main.c disc.c psxexe.c chd2cue.c)
+add_executable(kdtool main.c disc.c psxexe.c chd2cue.c
+    img_io.c fmv_png.c fmv_jpeg.c mdec_v2.c fmv.c fmv_pack.c)
 
 if(CMAKE_C_COMPILER_ID MATCHES "Clang|GNU")
     target_compile_options(kdtool PRIVATE -Wall -Wextra -Wno-unused-parameter)

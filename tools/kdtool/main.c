@@ -14,6 +14,7 @@
 #include "disc.h"
 #include "psxexe.h"
 #include "chd2cue.h"
+#include "fmv.h"
 
 #include <stdlib.h>
 #include <string.h>
@@ -177,7 +178,10 @@ static void usage(void)
           "  kdtool dump    <disco> <dir_saida>\n"
           "  kdtool exe     <arquivo.exe>\n"
           "  kdtool funcs   <arquivo.exe>\n"
-          "  kdtool tocue   <disco.chd> <saida.cue>\n", stderr);
+          "  kdtool tocue   <disco.chd> <saida.cue>\n"
+          "  kdtool fmv-extract <disco.cue|bin> <dir_saida> [--movie NOME]\n"
+          "  kdtool fmv-pack    <dir_extracao> <dir_frames_hd> <raiz_fmv_hd> [--sub N] [--lba-offset S] [--lba-delay D] [--quality Q]\n"
+          "                     dir_frames_hd: PNG ou JPG 000000.{png,jpg}.. (base 0, source*sub+k)\n", stderr);
 }
 
 int main(int argc, char **argv)
@@ -200,6 +204,8 @@ int main(int argc, char **argv)
 #ifdef KD_WITH_CHD
     if (!strcmp(cmd, "tocue") && argc >= 4) return kd_chd_to_cue(argv[2], argv[3]) ? 1 : 0;
 #endif
+    if (!strcmp(cmd, "fmv-extract")) return fmv_extract_cmd(argc, argv);
+    if (!strcmp(cmd, "fmv-pack"))    return fmv_pack_cmd(argc, argv);
 
     usage();
     return 2;
