@@ -154,6 +154,12 @@ def main() -> int:
             continue
         scan(rel, p.read_bytes(), problems)
     blobs = scan_range(args.range, problems) if args.range else 0
+    # The committed root config is the USA release (tools/region.py stages others).
+    for rel in ("game.toml", "aot/overlays.json", "seeds/ghidra_funcs.txt"):
+        usa = ROOT / "regions" / "usa" / rel
+        if usa.is_file() and (ROOT / rel).read_bytes() != usa.read_bytes():
+            problems.append(f"{rel}: differs from regions/usa/{rel}; run `python tools/region.py usa` "
+                            "before committing")
     if problems:
         print("Repository check FAILED:")
         for pr in problems:

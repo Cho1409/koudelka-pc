@@ -1,0 +1,44 @@
+{
+  "schema": "psxrecomp AOT methods v1",
+  "game_id": "SLES-02900",
+  "disc_hashes": {
+    "sha1": "e664ca3582e596e398f72f2580e870b236f8d01d"
+  },
+  "static_output": "build/generated/game/overlays_static.c",
+  "images": [
+    {
+      "method": "fixed_address_files",
+      "files": [
+        "BIN/MOVIE.BIN",
+        "BIN/FIELD.BIN",
+        "BIN/BATTLE.BIN"
+      ],
+      "load_addr": "0x800B7208"
+    },
+    {
+      "method": "fixed_address_files",
+      "files": [
+        "BIN/CAPTURE.BIN",
+        "BIN/GAMEEND.BIN"
+      ],
+      "load_addr": "0x800B7208",
+      "allow_missing": true
+    },
+    {
+      "method": "fixed_address_files",
+      "files": [
+        "BIN/EFFECT.BIN"
+      ],
+      "load_addr": "0x800D62CC"
+    }
+  ],
+  "compositions": [
+    {
+      "left": "BIN/BATTLE.BIN",
+      "right": [
+        "BIN/EFFECT.BIN"
+      ]
+    }
+  ],
+  "expected_records": 7
+}

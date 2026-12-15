@@ -1,0 +1,66 @@
+# Autofilled by tools/new_project_layout/probe_disc.py from your legal dump.
+# Review before shipping. Runtime quirks / overlay seeds still need hand work.
+
+[game]
+name = "Koudelka"
+id = "SLES-02900"
+players = 1
+exe = "disc/SLES_029.00"
+discs = [
+  "disc/Koudelka (Italy) (Disc 1).cue",
+  "disc/Koudelka (Italy) (Disc 2).cue",
+  "disc/Koudelka (Italy) (Disc 3).cue",
+  "disc/Koudelka (Italy) (Disc 4).cue",
+]
+# Italy release. The boot EXE is identical on all four discs (only the serial differs).
+disc_serials = ["SLES-02900", "SLES-12900", "SLES-22900", "SLES-32900"]
+load_address = "0x80010000"
+entry_pc = "0x800A0E44"
+text_size = "0x000A5800"
+stack_base = "0x801FFFF0"
+
+# Digests are for data Track 01 (first BINARY FILE / TRACK 01).
+[prepare_disc]
+out_dir = "disc"
+bin_name = "Koudelka (Italy) (Disc 1).bin"
+cue_name = "Koudelka (Italy) (Disc 1).cue"
+boot_exe = "SLES_029.00"
+known_sizes = [542418240]
+known_md5 = [
+  "d46620d1aeac999febd8fa314310f6cd",
+]
+known_sha1 = [
+  "e664ca3582e596e398f72f2580e870b236f8d01d",
+]
+known_crc32 = [
+  "54de8b99",
+]
+
+[recompiler]
+seeds = "seeds/ghidra_funcs.txt"
+out_dir = "build/generated/game"
+strict = true
+# Stores the cheat engine (src/cheats.c) can redirect: the two code cheats.
+mod_instruction_sites = ["0x8008B3D8", "0x800625CC"]
+
+[runtime]
+window_title = "Koudelka PC"
+memcard_dir = "saves"
+overlay_cache = true
+
+[video]
+renderer = "opengl"
+aspect_ratio = "4:3"
+# Koudelka's MDEC uploads cover the full 320-px width (VRAM x=128..607), so the
+# 8-column black band the runtime blanks by default only hides valid picture.
+depth24_trailing_margin = 0
+
+[controller]
+default_mode = "digital"
+
+# Online mount gate: digests + track count + optional TOC fingerprint
+# (see docs/NETPLAY.md).
+[netplay]
+require_cue = true
+required_tracks = 1
+required_disc_fp = "755400ac3ba6eeddecea32b44db6782aeabe0fdc6636144380f2f3076f26905a"

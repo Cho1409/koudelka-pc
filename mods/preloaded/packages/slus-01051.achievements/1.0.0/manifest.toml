@@ -5,8 +5,27 @@ name = "Achievements"
 resolver = "declarative"
 save_compatibility = "shared"
 
+# One target per release (koudelka_region.h); disc 1 serial = game id.
 [[target]]
 game_id = "SLUS-01051"
+
+[[target]]
+game_id = "SLES-02897"
+
+[[target]]
+game_id = "SLES-02898"
+
+[[target]]
+game_id = "SLES-02899"
+
+[[target]]
+game_id = "SLES-02900"
+
+[[target]]
+game_id = "SLES-02901"
+
+[[target]]
+game_id = "SLPS-02460"
 
 [[feature]]
 id = "achievements"
