@@ -229,6 +229,35 @@ Execução sem janela por 5.400 frames (90 s), capturando a cada 300:
   módulo pelo servidor de debug), `xref.py` (disassembly e referências num dump).
   O exe de debug roda sem janela com `--hidden-window`.
 
+## 60 fps e pacotes HD (marco 1, 2026-12-15)
+
+- **Taxa de quadros:** o jogo redesenha a cena a cada VBlank (60 Hz) no campo e na
+  batalha; a câmera da batalha já anda a 60. Os personagens andavam a 30 porque o
+  relógio das poses, `func_80041C18`, arredonda o contador de VBlank (`0x800A4540`,
+  escrito em `0x80019210`) para par: `addiu v0, zero, -2` em `0x80041C44` e
+  `and v0, v1, v0`. O modo manual da mesma função (`running == 0`) soma 2 por chamada.
+  A pose vem do tempo decorrido (`func_8003E658`: relógio em `char+0x1C0`, início em
+  `+0xF8`, chave em `+0x11E`; interpolação de rotação `0x800410F4`, de posição
+  `func_8003ED10`), então tirar a máscara dá 60 fps sem mudar a velocidade.
+  `src/smooth_animation.c` substitui a função nativamente (pacote
+  `slus-01051.smooth-animation`, desligado por padrão; launcher, Gráficos).
+  Testado no disco 1: campo, ataques, magia, dano e som do golpe nos mesmos quadros,
+  portas, menu, salvar/carregar; `test.ps1 -Game` 99,989% nativo. Heal começa ~4
+  quadros depois. Cenas em tempo real (MCF, módulo 7) ficam a 30 e FMVs a 15: o
+  movimento vem gravado no disco.
+- **Cenários (`/MDT`, 288 no disco 1):** cada arquivo é uma vista 320x240 montada com
+  ladrilhos 16x16 de páginas 8bpp (64x256 palavras, enviadas por GP0(A0) em
+  `(base + 64p, 256)`, base 384 no campo) e CLUTs em linhas alocadas em tempo de
+  execução. Os ladrilhos são desenhados a cada quadro como sprites 16x16
+  (GP0 7Ch/7Eh); nunca há imagem montada fora da tela, por isso o dump do mod de
+  texturas sai embaralhado. Layout do MDT em `tools/kdtool/bg_*.c`. Pacote:
+  `kdtool bg-extract` / `bg-pack` (nomes `texupload-P8`/`STP8` iguais aos do dump).
+  O chão da batalha é 3D (192 PolyFT4, `/BDT`), formato não decodificado.
+- **FMVs:** 21 filmes STR v2 (`SC00`..`SC20`, `SC00` em todos os discos com os mesmos
+  LBAs), 320x240, 15 fps, áudio XA. Pacote `fmv_hd` com `kdtool fmv-extract` /
+  `fmv-pack` (`--lba-offset 24`). O limite do runtime era 16 filmes: subiu para 64
+  no fork (PR 1140 no upstream).
+
 ## Memory card e jogo além da abertura
 
 - Cartões em `card1.mcd`/`card2.mcd` (128 KB, formato padrão) na pasta do
