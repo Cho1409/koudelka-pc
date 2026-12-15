@@ -520,8 +520,8 @@ const Row kRows[] = {
 {"(none)", "(nenhum)", "（なし）", "(нет)", "（无）"},
 {"Browse...", "Procurar...", "参照...", "Обзор...", "浏览..."},
 {"Clear", "Limpar", "クリア", "Убрать", "清除"},
-{"Delete temporary build files at the end (frees space)", "Apagar os arquivos temporários da compilação no fim (libera espaço)",
- "最後にビルド用の一時ファイルを削除する（容量を空けます）", "Удалить временные файлы сборки в конце (освобождает место)", "完成后删除临时编译文件（释放空间）"},
+{"Delete the build tools and temporary files at the end (frees about 1 GB)", "Apagar as ferramentas de compilação e os arquivos temporários no fim (libera cerca de 1 GB)",
+ "最後にビルドツールと一時ファイルを削除する（約 1 GB 空きます）", "Удалить инструменты сборки и временные файлы в конце (освобождает около 1 ГБ)", "完成后删除编译工具和临时文件（释放约 1 GB）"},
 {"Needs about 4 GB free during installation.", "São necessários cerca de 4 GB livres durante a instalação.",
  "インストール中は約 4 GB の空き容量が必要です。", "Во время установки нужно около 4 ГБ свободного места.", "安装期间需要约 4 GB 可用空间。"},
 // mensagens do instalador (install.cpp)

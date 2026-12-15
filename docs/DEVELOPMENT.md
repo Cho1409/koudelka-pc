@@ -98,8 +98,16 @@ python tools\launcher\package.py [--zip]   # gera dist\KoudelkaPC_Setup (~500 MB
 
 Sem `KoudelkaPC.exe` na pasta, o launcher abre na página **Instalação**: o
 jogador escolhe o disco 1 (.cue, .chd ou .bin; os outros discos são achados na
-mesma pasta), o launcher copia os discos para `disc/`, roda `title.py build` com
+mesma pasta), o launcher leva os discos para `disc/`, roda `title.py build` com
 o compilador do pacote e monta a pasta do jogo. O log fica em `setup/install.log`.
+
+Tamanho em disco: um `.chd` fica em `disc/` como está (o runtime lê CHD; os 4
+discos USA dão ~1 GB, contra 2,45 GB em BIN). Para o `title.py`, o disco 1 em CHD
+vira um BIN temporário em `setup/tmp-disc`. BIN/CUE vão por hardlink quando estão
+no mesmo volume (senão, cópia). Depois de uma build boa, `--prepare` (e a opção
+de limpeza da página Instalação) apaga `setup/source`, `setup/toolchain` e
+`setup/deps`: cada atualização traz o pacote inteiro de novo. Sem eles, um
+`--prepare` com o jogo já compilado nesta versão só responde `Already built`.
 Sem janela: `"Koudelka Launcher.exe" --install <disco1> [disco2 disco3 disco4]`.
 
 Os fundos são originais, em `packaging/launcher_bg/` (catedral, foyer e pátio góticos enviados pelo Adso, sem arte do jogo; vão no pacote). O ícone do K
