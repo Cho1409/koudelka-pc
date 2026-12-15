@@ -2056,6 +2056,8 @@ int main(int argc, char** argv) {
         if (!strcmp(argv[i], "--install")) {  // sem janela: --install <disco1> [disco2 disco3 disco4]
             std::array<std::string, 4> d;
             for (int k = 0; k < 4 && i + 1 + k < argc; ++k) d[k] = argv[i + 1 + k];
+            // Só o disco 1: procura os outros ao lado dele, como a página Instalação.
+            if (!d[0].empty() && d[1].empty() && d[2].empty() && d[3].empty()) d = install_guess_discs(d[0]);
             return install_headless(g_dir, d);
         }
     load_all();

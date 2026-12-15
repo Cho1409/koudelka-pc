@@ -208,6 +208,37 @@ bool prepare_disc(const fs::path& dir, int n, const std::string& src_u8, float b
     return (bool)f;
 }
 
+// Confere pelo serial que o disco 1 é de alguma versão e que os outros são da
+// mesma. Em caso de erro, *bad é o disco recusado (1..4) e *err a mensagem.
+bool check_discs(const std::array<std::string, 4>& discs, int* region_out, int* bad, std::string* err) {
+    int region1 = -1;
+    for (int i = 0; i < 4; ++i) {
+        if (discs[i].empty()) continue;
+        int region = -1;
+        const int n = koudelka_disc_number(disc_serial(fs::u8path(discs[i])), &region);
+        if (i == 0) {
+            if (n != 1) {
+                *bad = 1;
+                *err = T("This is not disc 1 of Koudelka (USA, Europe, France, Germany, Italy, Spain or Japan).");
+                return false;
+            }
+            region1 = region;
+        } else if (n != i + 1 || region != region1) {
+            *bad = i + 1;
+            *err = TF("This is not disc %d of Koudelka (%s), the release of disc 1. It should be %s.", i + 1,
+                      kRegions[region1].name, kRegions[region1].serials[i]);
+            return false;
+        }
+    }
+    if (region1 < 0) {
+        *bad = 1;
+        *err = T("This is not disc 1 of Koudelka (USA, Europe, France, Germany, Italy, Spain or Japan).");
+        return false;
+    }
+    *region_out = region1;
+    return true;
+}
+
 // Copia regions/<id>/ por cima da configuração da raiz do código (o mesmo que
 // tools/region.py): o psxrecomp lê game.toml, aot/overlays.json e as seeds de
 // lugares fixos e compila uma versão por vez.
@@ -251,20 +282,12 @@ void worker(fs::path dir, std::array<std::string, 4> discs, bool cleanup) {
 
     // 1. Discos. O serial do disco 1 diz a versão; os outros têm de ser da mesma.
     set_step(0, T("Preparing the discs..."));
-    for (int i = 0; i < 4; ++i) {
-        if (discs[i].empty()) continue;
-        int region = -1;
-        const int n = koudelka_disc_number(disc_serial(fs::u8path(discs[i])), &region);
-        if (i == 0) {
-            if (n != 1) {
-                { std::lock_guard<std::mutex> k(g_mu); g_st.bad_disc = 1; }
-                return fail(T("This is not disc 1 of Koudelka (USA, Europe, France, Germany, Italy, Spain or Japan)."));
-            }
-            g_region = region;
-        } else if (n != i + 1 || region != g_region) {
-            { std::lock_guard<std::mutex> k(g_mu); g_st.bad_disc = i + 1; }
-            return fail(TF("This is not disc %d of Koudelka (%s), the release of disc 1. It should be %s.", i + 1,
-                           kRegions[g_region].name, kRegions[g_region].serials[i]));
+    {
+        int bad = 0;
+        std::string err;
+        if (!check_discs(discs, &g_region, &bad, &err)) {
+            { std::lock_guard<std::mutex> k(g_mu); g_st.bad_disc = bad; }
+            return fail(err);
         }
     }
     log_line(std::string("Discos da versão ") + kRegions[g_region].name);
@@ -473,6 +496,16 @@ int install_prepare(const fs::path& dir, std::array<std::string, 4> discs) {
             if (fs::exists(fs::u8path(disc_cue(dir, region, n)))) discs[n - 1] = disc_cue(dir, region, n);
         if (discs[0].empty()) {
             out("wrong-input disc1 Pick your Koudelka Disc 1 (.cue, .chd or .bin).");
+            return 1;
+        }
+    }
+    // Disco errado: recusa antes de apagar a marca, para não fazer uma
+    // instalação boa parecer não compilada.
+    {
+        int region = 0, bad = 0;
+        std::string err;
+        if (!check_discs(discs, &region, &bad, &err)) {
+            out("wrong-input disc" + std::to_string(bad) + " " + err);
             return 1;
         }
     }

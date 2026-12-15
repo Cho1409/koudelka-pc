@@ -222,7 +222,9 @@ static int t_new_game(void)
         if (psx_mod_read_word(a)) return 0;
     return 1;
 }
-static int t_first_battle(void) { return psx_mod_read_word(k_exp[KA_KOUDELKA]) > 0; }
+/* Only in the game: during the boot the EXP word can still hold leftover bytes
+ * (seen on the Europe release). */
+static int t_first_battle(void) { return ka_in_game() && psx_mod_read_word(k_exp[KA_KOUDELKA]) > 0; }
 static int t_level_20(void) { return ka_in_game() && ka_max_level() >= 20; }
 static int t_level_40(void) { return ka_in_game() && ka_max_level() >= 40; }
 static int t_disc(int n) { return ka_in_game() && psx_mod_mounted_disc() >= n; }
