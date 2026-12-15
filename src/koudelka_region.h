@@ -48,8 +48,11 @@ typedef struct KoudelkaRegion {
 static const KoudelkaRegion k_koudelka_regions[] = {
     {"usa", "SLUS-01051", 0x8008AFB4u, 0x800621CCu, 0xACA201C4u, 0x80041C18u, 0x800B6DF0u,
      0x800D5DACu, 0x80017ADCu, 0x800A4540u, 0x800B2E18u, 1, KR_USA_HEAP},
+    /* Europe heap checked in a running game (first battle won, 2026-12-15): the
+     * party structs moved by -0x14/-0x0C/-0x04, story flags did not. */
     {"europe", "SLES-02897", 0x8008B390u, 0x800624FCu, 0xACA201C4u, 0x80041D24u, 0x800B71D0u,
-     0x800D6218u, 0, 0x800A491Cu, 0x800B31F4u, 0, KR_USA_HEAP},
+     0x800D6218u, 0x80017AF0u, 0x800A491Cu, 0x800B31F4u, 1, 0x801D93F0u, 0x801D9460u,
+     {0x801CE02Bu, 0x801CFA2Bu, 0x801D142Bu}, {0x801CE100u, 0x801CFB00u, 0x801D1500u}, 0x801CD000u},
     {"france", "SLES-02898", 0x8008B310u, 0x80062504u, 0xACA201C4u, 0x80041DBCu, 0x800B7140u,
      0x800D6220u, 0, 0x800A489Cu, 0x800B3174u, 0, KR_USA_HEAP},
     {"germany", "SLES-02899", 0x8008B3F0u, 0x80062564u, 0xACA201C4u, 0x80041D6Cu, 0x800B7228u,
