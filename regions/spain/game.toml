@@ -1,0 +1,68 @@
+# Autofilled by tools/new_project_layout/probe_disc.py from your legal dump.
+# Review before shipping. Runtime quirks / overlay seeds still need hand work.
+
+[game]
+name = "Koudelka"
+id = "SLES-02901"
+players = 1
+exe = "disc/SLES_029.01"
+discs = [
+  "disc/Koudelka (Spain) (Disc 1).cue",
+  "disc/Koudelka (Spain) (Disc 2).cue",
+  "disc/Koudelka (Spain) (Disc 3).cue",
+  "disc/Koudelka (Spain) (Disc 4).cue",
+]
+# Spain release. The boot EXE is identical on all four discs (only the serial differs).
+disc_serials = ["SLES-02901", "SLES-12901", "SLES-22901", "SLES-32901"]
+load_address = "0x80010000"
+entry_pc = "0x800A0E98"
+text_size = "0x000A5800"
+stack_base = "0x801FFFF0"
+
+# Digests are for data Track 01 (first BINARY FILE / TRACK 01).
+[prepare_disc]
+out_dir = "disc"
+bin_name = "Koudelka (Spain) (Disc 1).bin"
+cue_name = "Koudelka (Spain) (Disc 1).cue"
+boot_exe = "SLES_029.01"
+known_sizes = [542705184]
+known_md5 = [
+  "70a4760a959a130704ad129f3cda7e86",
+]
+known_sha1 = [
+  "6cf725f11abf9ca7f922c971560746eac8b64431",
+]
+known_crc32 = [
+  "34a0326e",
+]
+
+[recompiler]
+seeds = "seeds/ghidra_funcs.txt"
+out_dir = "build/generated/game"
+strict = true
+# Stores the cheat engine (src/cheats.c) can redirect: the two code cheats.
+mod_instruction_sites = ["0x8008B42C", "0x80062620"]
+# Functions a plugin may replace natively: the pose clock (src/smooth_animation.c, 60 fps).
+mod_function_entry_funcs = ["0x80041DC8"]
+
+[runtime]
+window_title = "Koudelka PC"
+memcard_dir = "saves"
+overlay_cache = true
+
+[video]
+renderer = "opengl"
+aspect_ratio = "4:3"
+# Koudelka's MDEC uploads cover the full 320-px width (VRAM x=128..607), so the
+# 8-column black band the runtime blanks by default only hides valid picture.
+depth24_trailing_margin = 0
+
+[controller]
+default_mode = "digital"
+
+# Online mount gate: digests + track count + optional TOC fingerprint
+# (see docs/NETPLAY.md).
+[netplay]
+require_cue = true
+required_tracks = 1
+required_disc_fp = "e0c830ef997d83a5be81f15e993d0086d089a0a1e4054efb14c03c693a094ca7"

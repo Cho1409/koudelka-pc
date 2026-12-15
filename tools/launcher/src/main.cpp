@@ -580,15 +580,33 @@ static std::string disc_entry(const fs::path& p) {
     return p.generic_u8string();
 }
 
-// Procura os 4 discos na pasta (pelo serial, qualquer nome) e os usa. Devolve
-// quantos achou; com verbose, mostra o resultado na barra de status.
+// Versão do jogo compilado (o [game] id do game.toml é o serial do disco 1):
+// índice em kRegions, USA se não der para saber. Lida em load_all.
+static int g_region = 0;
+static int installed_region() { return g_region; }
+static void read_installed_region() {
+    TextDoc gt;
+    gt.load(game_toml());
+    int r = region_by_serial(unquote(gt.get("game", "id")));
+    g_region = r < 0 ? 0 : r;
+}
+
+// Cópia do disco n em disc/, com o nome que o game.toml da versão espera.
+static std::string default_disc(int n) {
+    char def[96];
+    snprintf(def, sizeof def, "disc/Koudelka (%s) (Disc %d).cue", kRegions[installed_region()].name, n);
+    return def;
+}
+
+// Procura os 4 discos na pasta (pelo serial, qualquer nome) e os usa. Só valem
+// discos da versão compilada. Devolve quantos achou; com verbose, mostra o
+// resultado na barra de status.
 static int use_disc_folder(const std::string& folder_u8, bool verbose) {
-    DiscScan s = scan_disc_folder(fs::u8path(folder_u8));
+    DiscScan s = scan_disc_folder(fs::u8path(folder_u8), installed_region());
     if (s.count > 0) {
         g_disc_folder = fs::u8path(folder_u8).generic_u8string();  // "/": vai entre aspas no launcher.ini
         for (int i = (int)g_discs.size(); i < 4; ++i) {
-            char def[64];
-            snprintf(def, sizeof def, "disc/Koudelka (USA) (Disc %d).cue", i + 1);
+            std::string def = default_disc(i + 1);
             g_discs.push_back(def);
             d_discs = true;
         }
@@ -607,8 +625,9 @@ static int use_disc_folder(const std::string& folder_u8, bool verbose) {
 }
 
 static void load_discs() {
+    read_installed_region();
     g_discs = read_disc_list(game_toml());
-    if (g_discs.empty()) g_discs.push_back("disc/Koudelka (USA) (Disc 1).cue");
+    if (g_discs.empty()) g_discs.push_back(default_disc(1));
     d_discs = false;
     g_disc_folder = unquote(g_lini.get("launcher", "disc_folder"));
     // Discos movidos ou renomeados: procura de novo na pasta escolhida.
@@ -623,6 +642,7 @@ static void load_discs() {
 }
 
 static void load_all() {
+    read_installed_region();
     g_settings_existed = g_settings.load(P("settings.toml"));
     TextDoc gt;
     gt.load(game_toml());
@@ -912,7 +932,7 @@ static void page_home() {
 
 static void page_discs() {
     heading("Discs", "Koudelka spans 4 discs. Choose which one the game starts from.");
-    para(T("Choose the folder with your disc images. The launcher finds the 4 discs of the US version by their "
+    para(T("Choose the folder with your disc images. The launcher finds the 4 discs of the installed release by their "
            "serial, whatever the file names (.cue, .chd or .bin)."), MUTED);
     if (ImGui::Button(T("Choose disc folder..."))) {
         const char* r = tinyfd_selectFolderDialog(T("Folder with the Koudelka discs"),
@@ -932,7 +952,7 @@ static void page_discs() {
     }
     ImGui::Spacing();
     ImGui::BeginChild("discs", ImVec2(0, 0), ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeY);
-    static const char* serials[] = {"SLUS-01051", "SLUS-01100", "SLUS-01101", "SLUS-01102"};
+    const char* const* serials = kRegions[installed_region()].serials;
     if (ImGui::BeginTable("t", 4, ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerH)) {
         ImGui::TableSetupColumn(T("Boot"), ImGuiTableColumnFlags_WidthFixed, colw("Boot", 70));
         ImGui::TableSetupColumn(T("Disc"), ImGuiTableColumnFlags_WidthFixed, colw("Disc", 120));
@@ -1598,6 +1618,11 @@ static void page_cheats() {
     ImGui::SameLine();
     ImGui::AlignTextToFramePadding();
     ImGui::TextColored(MUTED, T("%d on"), on);
+    if (installed_region() != 0) {
+        ImGui::Spacing();
+        para(TF("These codes are for the USA release. On the %s release only infinite items and the stopped timer "
+                "work; the other cheats are skipped.", kRegions[installed_region()].name).c_str(), BADC);
+    }
 
     const int ngroups = (int)(sizeof k_cheat_groups / sizeof k_cheat_groups[0]);
     for (int g = 0; g < ngroups; ++g) {
@@ -1867,7 +1892,7 @@ static void page_install() {
         ImGui::PopStyleColor();
         ImGui::Spacing();
     }
-    para(T("Choose the image of disc 1 of your Koudelka (US version, SLUS-01051) as .cue, .chd or .bin. "
+    para(T("Choose the image of disc 1 of your Koudelka (USA, Europe, France, Germany, Italy, Spain or Japan) as .cue, .chd or .bin. "
                              "Discs 2 to 4 are found automatically if they are in the same folder; otherwise, choose each "
                              "one here. The launcher copies the discs to the disc folder, translates the game's code to C "
                              "and compiles everything with the bundled compiler. Nothing is downloaded from the internet."));
@@ -1907,7 +1932,8 @@ static void page_install() {
             DiscScan s = scan_disc_folder(fs::u8path(r));
             for (int i = 0; i < 4; ++i)
                 if (!s.found[i].empty()) g_inst_discs[i] = s.found[i].u8string();
-            std::string m = TF("Found %d of 4 discs in this folder.", s.count);
+            std::string m = s.count ? TF("Found %d of 4 discs of the %s release in this folder.", s.count, kRegions[s.region].name)
+                                    : TF("Found %d of 4 discs in this folder.", s.count);
             if (s.ignored) m += " " + TF("%d other disc image(s) ignored (another game or region).", s.ignored);
             status(m);
         }
@@ -2163,7 +2189,7 @@ int main(int argc, char** argv) {
             DiscScan s = scan_disc_folder(dir);
             for (int n = 0; n < 4; ++n)
                 printf("disc %d: %s\n", n + 1, s.found[n].empty() ? "(missing)" : s.found[n].u8string().c_str());
-            printf("found %d, ignored %d\n", s.count, s.ignored);
+            printf("found %d, ignored %d, release %s\n", s.count, s.ignored, kRegions[s.region].id);
             fflush(stdout);
             return s.count == 4 ? 0 : 1;
         }
@@ -2218,6 +2244,8 @@ int main(int argc, char** argv) {
         if (!strcmp(argv[i], "--install")) {  // sem janela: --install <disco1> [disco2 disco3 disco4]
             std::array<std::string, 4> d;
             for (int k = 0; k < 4 && i + 1 + k < argc; ++k) d[k] = argv[i + 1 + k];
+            // Só o disco 1: procura os outros ao lado dele, como a página Instalação.
+            if (!d[0].empty() && d[1].empty() && d[2].empty() && d[3].empty()) d = install_guess_discs(d[0]);
             return install_headless(g_dir, d);
         }
     load_all();

@@ -28,18 +28,21 @@ Koudelka PC
 ## What you need
 
 - Windows 10 or 11, 64-bit.
-- Your own copy of **Koudelka (USA)**, as disc images: `.cue`/`.bin` or `.chd`.
+- Your own copy of **Koudelka**, as disc images: `.cue`/`.bin` or `.chd`. Every release works; all four discs must be of the same one.
 
-| Disc | Serial | Required |
-|---|---|---|
-| Disc 1 | SLUS-01051 | Yes |
-| Disc 2 | SLUS-01100 | To play past disc 1 |
-| Disc 3 | SLUS-01101 | To play past disc 2 |
-| Disc 4 | SLUS-01102 | To play past disc 3 |
+| Release | Disc 1 (required) | Disc 2 | Disc 3 | Disc 4 |
+|---|---|---|---|---|
+| USA | SLUS-01051 | SLUS-01100 | SLUS-01101 | SLUS-01102 |
+| Europe (English) | SLES-02897 | SLES-12897 | SLES-22897 | SLES-32897 |
+| France | SLES-02898 | SLES-12898 | SLES-22898 | SLES-32898 |
+| Germany | SLES-02899 | SLES-12899 | SLES-22899 | SLES-32899 |
+| Italy | SLES-02900 | SLES-12900 | SLES-22900 | SLES-32900 |
+| Spain | SLES-02901 | SLES-12901 | SLES-22901 | SLES-32901 |
+| Japan | SLPS-02460 | SLPS-02461 | SLPS-02462 | SLPS-02463 |
+
+Discs 2 to 4 are only needed to play past the previous disc. The European releases run at 50 Hz, as on a PAL console. The built-in cheats are for the USA release; on the others only infinite items and the stopped timer work.
 
 - About 4 GB of free disk space during installation.
-
-Other regions (Japanese, European) are not supported yet.
 
 ## Installing
 
@@ -119,6 +122,8 @@ git clone --recursive https://github.com/Cho1409/koudelka-pc.git
 cd koudelka-pc
 python psxrecomp/tools/title.py build --project-root . --mode release --disc "Disc/Koudelka (USA) (Disc 1).cue" "--cmake-arg=-DPSXRECOMP_BIOS_STEMS=OpenBIOS"
 ```
+
+For another release, stage its config first with `python tools/region.py europe` (or `france`, `germany`, `italy`, `spain`, `japan`; `usa` restores the committed files) and pass that release's disc 1.
 
 Run the tests with `powershell -ExecutionPolicy Bypass -File tools\test.ps1` (add `-Game` for a smoke test with your own disc). CI runs the same checks without any game data.
 

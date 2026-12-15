@@ -30,6 +30,8 @@
 
 #include <rl_achievements.h>
 
+#include "koudelka_region.h"
+
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -47,20 +49,24 @@
 /* cheats.c: number of cheats turned on in cheats.txt. */
 int koudelka_cheats_on(void);
 
-/* ---- Game RAM (SLUS-01051, see docs/RE_NOTES.md) ---------------------- */
+/* ---- Game RAM (per release: koudelka_region.h, docs/RE_NOTES.md) ------ */
 
-/* Word 0 of the overlay loaded at 0x800B6DF0 is its module id. */
-#define KA_MODULE_ADDR 0x800B6DF0u
+/* The running release; achievements wait until it is known, and stay off on a
+ * release whose heap addresses were not checked (ram_checked). */
+static const KoudelkaRegion *s_r;
+
+/* Word 0 of the overlay at the release's overlay base is its module id. */
+#define KA_MODULE_ADDR (s_r->overlay_base)
 enum { KA_MOD_FIELD = 4, KA_MOD_BATTLE = 5, KA_MOD_MOVIE = 6, KA_MOD_CAPTURE = 7,
        KA_MOD_GAMEEND = 8 };
 
 /* Play time in frames since the game started (the "Reset Timer" cheat's word);
  * a save load restores it. */
-#define KA_PLAY_TIMER 0x800A4540u
+#define KA_PLAY_TIMER (s_r->vblank_counter)
 
 /* CdlLOC (BCD minute, second, sector) of the game's last CD seek. A movie
  * streams from one seek, so during playback it names the movie file. */
-#define KA_CD_SEEK_LOC 0x800B2E18u
+#define KA_CD_SEEK_LOC (s_r->cd_seek_loc)
 
 /* Movie files (MOVIE/ on each disc). Playing one fires "movie_<name>"; the
  * achievement list maps scenes to achievements, so a fix needs no rebuild. */
@@ -73,21 +79,22 @@ static const char *const k_movies[] = {
 };
 #define KA_MOVIES ((int)(sizeof k_movies / sizeof k_movies[0]))
 
-/* Story flags (bits the field scripts set; the first battle sets 0x801D9400 bit 5). */
-#define KA_STORY_FLAGS 0x801D93F0u
-#define KA_STORY_FLAGS_END 0x801D9460u
+/* Story flags (bits the field scripts set; the USA first battle sets
+ * 0x801D9400 bit 5). */
+#define KA_STORY_FLAGS (s_r->story_flags)
+#define KA_STORY_FLAGS_END (s_r->story_flags_end)
 
 /* Party: James, Edward, Koudelka. Level byte and experience word. */
-static const uint32_t k_level[3] = {0x801CE03Fu, 0x801CFA37u, 0x801D142Fu};
-static const uint32_t k_exp[3] = {0x801CE114u, 0x801CFB0Cu, 0x801D1504u};
+#define k_level (s_r->level)
+#define k_exp (s_r->exp)
 #define KA_KOUDELKA 2
 
 /* Battle units (party and enemies) start with this pointer; current and max HP
  * are halfwords at +0x14/+0x16. Enemy units live on the heap below the party
- * structs at 0x801CD000. */
-#define KA_UNIT_TAG 0x80017ADCu
+ * structs. */
+#define KA_UNIT_TAG (s_r->unit_tag)
 #define KA_HEAP_BEGIN 0x80100000u
-#define KA_HEAP_END 0x801CD000u
+#define KA_HEAP_END (s_r->heap_end)
 
 /* ---- State ------------------------------------------------------------ */
 
@@ -215,7 +222,9 @@ static int t_new_game(void)
         if (psx_mod_read_word(a)) return 0;
     return 1;
 }
-static int t_first_battle(void) { return psx_mod_read_word(k_exp[KA_KOUDELKA]) > 0; }
+/* Only in the game: during the boot the EXP word can still hold leftover bytes
+ * (seen on the Europe release). */
+static int t_first_battle(void) { return ka_in_game() && psx_mod_read_word(k_exp[KA_KOUDELKA]) > 0; }
 static int t_level_20(void) { return ka_in_game() && ka_max_level() >= 20; }
 static int t_level_40(void) { return ka_in_game() && ka_max_level() >= 40; }
 static int t_disc(int n) { return ka_in_game() && psx_mod_mounted_disc() >= n; }
@@ -311,6 +320,13 @@ static void ka_check_movie(void)
 /* ---- Battles ---------------------------------------------------------- */
 
 /* Strongest enemy (by max HP) on the heap, and how many still have HP. */
+/* Each unit counts with the max HP it had when first seen in the battle: an
+ * enemy can raise its own stats during the fight (the first one goes from 256
+ * to 289), which would change the event the list maps. */
+#define KA_MAX_UNITS 32
+static uint32_t s_unit_addr[KA_MAX_UNITS];
+static int s_units;
+
 static void ka_scan_enemies(void)
 {
     int alive = 0;
@@ -318,8 +334,12 @@ static void ka_scan_enemies(void)
         if (psx_mod_read_word(a) != KA_UNIT_TAG) continue;
         const uint32_t hp = psx_mod_read_half(a + 0x14), max = psx_mod_read_half(a + 0x16);
         if (max == 0 || hp > max) continue;
-        if (max > s_enemy_max_hp) s_enemy_max_hp = max;
         if (hp > 0) ++alive;
+        int seen = 0;
+        for (int i = 0; i < s_units && !seen; ++i) seen = s_unit_addr[i] == a;
+        if (seen || s_units >= KA_MAX_UNITS) continue;
+        s_unit_addr[s_units++] = a;
+        if (max > s_enemy_max_hp) s_enemy_max_hp = max;
     }
     s_enemies_alive = alive;
 }
@@ -357,6 +377,7 @@ static void ka_update_module(void)
         s_battle_exp = ka_party_exp();
         s_enemy_max_hp = 0;
         s_enemies_alive = 0;
+        s_units = 0;
         s_battle_frames = 0;
     } else if (was == KA_MOD_BATTLE && s_in_battle) {
         s_in_battle = 0;
@@ -392,6 +413,21 @@ static void ka_update_timer(void)
 static void ka_vblank(void)
 {
     if (!psx_mod_game_started()) return;
+    if (!s_r) {
+        const KoudelkaRegion *r = koudelka_region();
+        if (!r) return;
+        if (!r->ram_checked || !r->unit_tag) {
+            static int logged;
+            if (!logged) {
+                fprintf(stdout, "koudelka achievements: off on the %s release (RAM addresses not checked yet)\n",
+                        r->id);
+                fflush(stdout);
+                logged = 1;
+            }
+            return;
+        }
+        s_r = r;
+    }
     if (!s_started) {
         s_started = 1;
         if (!s_stats_loaded) ka_stats_load();

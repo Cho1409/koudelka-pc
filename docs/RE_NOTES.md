@@ -258,6 +258,55 @@ Execução sem janela por 5.400 frames (90 s), capturando a cada 300:
   `fmv-pack` (`--lba-offset 24`). O limite do runtime era 16 filmes: subiu para 64
   no fork (PR 1140 no upstream).
 
+## Outras versões (Europe, France, Germany, Italy, Spain, Japan)
+
+Análise dos 24 discos (2026-12-15). Cada versão tem um EXE só, igual nos seus
+4 discos; seriais em `tools/region.py`. A configuração de cada uma fica em
+`regions/<id>/` (`game.toml`, `aot/overlays.json`, seeds) e `python
+tools/region.py <id>` a copia por cima da raiz (a raiz commitada é a USA; o
+`check_repo.py` confere). O launcher faz o mesmo na instalação, pelo serial do
+disco 1.
+
+| Versão | Entrada | text_size | Overlays | EFFECT |
+|---|---|---|---|---|
+| USA SLUS-01051 | 0x800A0A20 | 0xA5000 | 0x800B6DF0 | 0x800D5DAC |
+| Europe SLES-02897 | 0x800A0DFC | 0xA5800 | 0x800B71D0 | 0x800D6218 |
+| France SLES-02898 | 0x800A0D7C | 0xA5800 | 0x800B7140 | 0x800D6220 |
+| Germany SLES-02899 | 0x800A0E5C | 0xA5800 | 0x800B7228 | 0x800D62EC |
+| Italy SLES-02900 | 0x800A0E44 | 0xA5800 | 0x800B7208 | 0x800D62CC |
+| Spain SLES-02901 | 0x800A0E98 | 0xA5800 | 0x800B7278 | 0x800D6358 |
+| Japan SLPS-02460 | 0x8009F4E4 | 0xA4000 | 0x800B59F0 | 0x800D4B24 |
+
+- Endereços de código (stores dos cheats, relógio de pose, contador de VBlank,
+  último seek) achados casando o código da USA por padrão de instrução (opcode
+  e registradores, sem imediatos): `src/koudelka_region.h`. Os plugins
+  descobrem a versão pelas duas instruções de store na RAM.
+- Heap (`ram_checked`): conferido nas 7 versões na primeira batalha vencida
+  (EXP da Koudelka 0 → 62; a vitória liga o bit 5 de `story_flags+0x10`).
+  Valores em `src/koudelka_region.h`. Europe e Italy: personagens 0x14/0x0C/0x04
+  bytes antes da USA, flags iguais. France, Germany e Spain: mais 4 bytes antes,
+  flags em 0x801D93EC. Japão: a estrutura do personagem tem 12 bytes a menos
+  entre +0x50 e +0x78 (nível +0x6F, EXP +0x144), timer em +0x174; Círculo
+  confirma e Cross cancela (um teste automático precisa de Círculo).
+- Dados: BDT, BGM, EFFECT, EVTSOUND, MODEL, MOTION, MGS iguais em todas. Nos
+  MDT a imagem do cenário (seções 0 e 1) é idêntica; mudam só script e texto.
+  FMVs PAL: 320x256 a 12,5 fps, SC00 dividida em SC00/SC00A/SC00B. Japão: SC01
+  e SC02 iguais às da USA.
+- Todas testadas até a primeira batalha vencida, 99,986% a 99,99% nativo.
+  Europe: título no quadro 900, instalação pelo launcher testada. As faixas azuis do quadro 300 são da animação da
+  Infogrames.
+- 60 fps: o relógio de pose é o mesmo na USA e no Japão (testado no Japão). Nas
+  versões PAL ele devolve `(contador & ~1) * 6 / 5` (máscara em v1, palavra
+  `0x2403FFFE` em +0x2C) para seguir a linha do tempo de 60 Hz; o plugin devolve
+  `contador * 6 / 5` (50 poses por segundo). Ainda não testado em jogo.
+- Pacotes HD: cenários PAL funcionam (288 vistas, mesmos nomes da USA). Vídeos
+  PAL (320x256, 12,5 fps) ainda não: `fmv.c` exige altura 240, `fmv_pack.c` e o
+  `hdpacks.cpp` fixam 320x240 a 15 fps; o launcher recusa vídeos HD nas versões
+  europeias com uma mensagem.
+- O primeiro inimigo pode subir os próprios atributos na luta (HP máximo 256
+  para 289, nas duas versões): o evento de chefe usa o HP máximo de quando a
+  unidade foi vista pela primeira vez.
+
 ## Memory card e jogo além da abertura
 
 - Cartões em `card1.mcd`/`card2.mcd` (128 KB, formato padrão) na pasta do

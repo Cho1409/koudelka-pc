@@ -40,6 +40,7 @@ do Dino Crisis Modern Edition. Leia isto antes de qualquer trabalho.
 | `game.toml` | Configuração do título: EXE, discos (`discs`, `disc_serials`), vídeo, runtime |
 | `title.toml` | `[build] static_overlays = true` (compila os overlays no exe) |
 | `aot/overlays.json` | Perfil AOT dos overlays de `/BIN` |
+| `regions/<id>/` | Config de cada versão (usa, europe, france, germany, italy, spain, japan); `python tools/region.py <id>` copia para a raiz. Commite a raiz sempre como USA |
 | `CMakeLists.txt`, `VERSION`, `packaging/`, `mods/`, `seeds/` | Gerados por `psxrecomp/tools/title.py add` |
 | `tools/kdtool/` | Nosso utilitário em C: leitura de BIN/ISO/CHD, ISO9660, análise do PS-X EXE, CHD→BIN/CUE |
 | `tools/debug/` | Scripts Python para o servidor de debug e análise (ver abaixo) |

@@ -1,4 +1,6 @@
 [title]
+# Shared by every release (tools/region.py): the default would follow the game id.
+diagnostics_id = "slus-01051.diagnostics"
 [build]
 static_overlays = true
 # Ícone do exe (gerado por tools/launcher/make_icon.py).

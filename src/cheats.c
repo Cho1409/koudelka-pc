@@ -26,6 +26,7 @@
  * counted. Like a real cheat device, a patch stays on once applied. */
 
 #include "mod_plugins.h"
+#include "koudelka_region.h"
 
 #include <stdint.h>
 #include <stdio.h>
@@ -42,17 +43,20 @@
 #define KC_PLUGIN_ID "slus-01051.cheats"
 #define KC_MAX_CODES 2048
 
-/* Koudelka (SLUS-01051) code ranges. The main EXE loads at 0x80010000 and its
- * last function returns at 0x800A450C; data follows. MOVIE/FIELD/BATTLE/
- * CAPTURE/GAMEEND load at 0x800B6DF0 and EFFECT at 0x800D5DAC. */
+/* The launcher's codes are for the USA release (SLUS-01051): its main EXE loads
+ * at 0x80010000 and its last function returns at 0x800A450C; data follows.
+ * MOVIE/FIELD/BATTLE/CAPTURE/GAMEEND load at 0x800B6DF0 and EFFECT at
+ * 0x800D5DAC. On another release (koudelka_region.h) only the two store
+ * patches carry over, moved to that release's stores; RAM writes are skipped
+ * there because its data addresses differ. */
 #define KC_EXE_TEXT_BEGIN 0x80010000u
 #define KC_EXE_TEXT_END 0x800A4540u
 #define KC_OVERLAY_BEGIN 0x800B6DF0u
 #define KC_OVERLAY_END 0x80100000u
 
-/* Store-NOP patches with a native equivalent. */
+/* Store-NOP patches with a native equivalent, as the USA codes name them. */
 typedef struct KcStorePatch {
-    uint32_t site;     /* the store instruction */
+    uint32_t site;     /* the store instruction (USA) */
     uint32_t expected; /* its original word */
 } KcStorePatch;
 
@@ -63,6 +67,13 @@ static const KcStorePatch k_store_patches[] = {
 #define KC_STORE_PATCHES ((int)(sizeof k_store_patches / sizeof k_store_patches[0]))
 static int s_store_patch_on[KC_STORE_PATCHES];
 static uint32_t s_sink;
+static int s_ram_skipped_logged;
+
+/* The running release's store for patch k (0 item, 1 timer). */
+static uint32_t kc_region_site(const KoudelkaRegion *r, int k)
+{
+    return k ? r->timer_store : r->item_store;
+}
 
 typedef struct KcCode {
     uint32_t address; /* full code word: type in the top byte */
@@ -91,11 +102,21 @@ static int kc_store_patch_for(uint32_t a, uint32_t value, int bytes)
     return -1;
 }
 
-static void kc_write(uint32_t a, uint32_t value, int bytes)
+static void kc_write(const KoudelkaRegion *r, uint32_t a, uint32_t value, int bytes)
 {
     if (kc_is_code_address(a)) {
         const int k = kc_store_patch_for(a, value, bytes);
         if (k >= 0) s_store_patch_on[k] = 1;
+        return;
+    }
+    if (r != &k_koudelka_regions[0]) {
+        if (!s_ram_skipped_logged) {
+            fprintf(stdout, "koudelka cheats: %s release: RAM codes are for the USA release, skipped\n",
+                    r->id);
+            fflush(stdout);
+            s_ram_skipped_logged = 1;
+        }
+        psx_mod_counter_add("cheats.ram_write_skipped_region", 1);
         return;
     }
     if (bytes == 2) {
@@ -122,13 +143,15 @@ static int kc_condition(uint32_t type, uint32_t a, uint16_t want)
 static void kc_vblank(void)
 {
     if (!psx_mod_game_started()) return;
+    const KoudelkaRegion *r = koudelka_region();
+    if (!r) return;
     for (int i = 0; i < s_code_count; ++i) {
         const KcCode *c = &s_codes[i];
         const uint32_t type = c->address >> 24;
         const uint32_t a = kc_guest(c->address);
         switch (type) {
-        case 0x80u: kc_write(a & ~1u, c->value, 2); break;
-        case 0x30u: kc_write(a, c->value & 0xFFu, 1); break;
+        case 0x80u: kc_write(r, a & ~1u, c->value, 2); break;
+        case 0x30u: kc_write(r, a, c->value & 0xFFu, 1); break;
         case 0xD0u: case 0xD1u: case 0xD2u: case 0xD3u:
         case 0xE0u: case 0xE1u: case 0xE2u: case 0xE3u:
             if (!kc_condition(type, type < 0xE0u ? (a & ~1u) : a, c->value)) ++i;
@@ -247,9 +270,10 @@ static uint32_t kc_store_sink(const struct CPUState *cpu, uint32_t pc, uint32_t 
                               uint32_t effective_address)
 {
     (void)cpu; (void)instruction;
-    if (!s_sink) return effective_address;
+    const KoudelkaRegion *r = koudelka_region();
+    if (!s_sink || !r) return effective_address;
     for (int k = 0; k < KC_STORE_PATCHES; ++k)
-        if (s_store_patch_on[k] && (pc & 0x1FFFFFFFu) == (k_store_patches[k].site & 0x1FFFFFFFu))
+        if (s_store_patch_on[k] && (pc & 0x1FFFFFFFu) == (kc_region_site(r, k) & 0x1FFFFFFFu))
         {
             psx_mod_counter_add(k ? "cheats.timer_store_skipped" : "cheats.item_store_skipped", 1);
             return s_sink + (effective_address & 3u);
@@ -277,7 +301,13 @@ PSX_MOD_CONSTRUCTOR(register_koudelka_cheats)
 {
     (void)psx_mod_register_activation_plugin(KC_PLUGIN_ID, kc_activate);
     (void)psx_mod_register_vblank_plugin(KC_PLUGIN_ID, kc_vblank);
-    for (int k = 0; k < KC_STORE_PATCHES; ++k)
-        (void)psx_mod_register_memory_address_plugin(KC_PLUGIN_ID, k_store_patches[k].site,
-                                                     k_store_patches[k].expected, kc_store_sink);
+    /* Every release's stores: the live-RAM word guard keeps each one to its
+     * own release, and only the built release lists its sites in game.toml. */
+    for (int i = 0; i < KOUDELKA_REGIONS; ++i) {
+        const KoudelkaRegion *r = &k_koudelka_regions[i];
+        (void)psx_mod_register_memory_address_plugin(KC_PLUGIN_ID, r->item_store,
+                                                     KR_ITEM_STORE_WORD, kc_store_sink);
+        (void)psx_mod_register_memory_address_plugin(KC_PLUGIN_ID, r->timer_store,
+                                                     r->timer_store_word, kc_store_sink);
+    }
 }
