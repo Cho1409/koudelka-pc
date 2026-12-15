@@ -6,35 +6,35 @@
   "inputs": [
     {
       "id": "disc1",
-      "label": "Disc 1: Koudelka USA (SLUS-01051). Pick the .cue file (or a .chd).",
-      "help": "Only the USA release works. The game is recompiled on your PC from your own discs.",
+      "label": "Disc 1 of Koudelka (any release). Pick the .cue file (or a .chd).",
+      "help": "USA, Europe, France, Germany, Italy, Spain or Japan. All four discs must be of the same release. The game is recompiled on your PC from your own discs.",
       "role": "disc",
       "formats": [{ "type": "file", "extensions": ["cue", "chd", "bin"] }],
-      "check": { "ids": ["SLUS-01051"] }
+      "check": { "ids": ["SLUS-01051", "SLES-02897", "SLES-02898", "SLES-02899", "SLES-02900", "SLES-02901", "SLPS-02460"] }
     },
     {
       "id": "disc2",
       "optional": true,
-      "label": "Disc 2: Koudelka USA (SLUS-01100). Pick the .cue file (or a .chd).",
+      "label": "Disc 2 of Koudelka (any release). Pick the .cue file (or a .chd).",
       "role": "disc",
       "formats": [{ "type": "file", "extensions": ["cue", "chd", "bin"] }],
-      "check": { "ids": ["SLUS-01100"] }
+      "check": { "ids": ["SLUS-01100", "SLES-12897", "SLES-12898", "SLES-12899", "SLES-12900", "SLES-12901", "SLPS-02461"] }
     },
     {
       "id": "disc3",
       "optional": true,
-      "label": "Disc 3: Koudelka USA (SLUS-01101). Pick the .cue file (or a .chd).",
+      "label": "Disc 3 of Koudelka (any release). Pick the .cue file (or a .chd).",
       "role": "disc",
       "formats": [{ "type": "file", "extensions": ["cue", "chd", "bin"] }],
-      "check": { "ids": ["SLUS-01101"] }
+      "check": { "ids": ["SLUS-01101", "SLES-22897", "SLES-22898", "SLES-22899", "SLES-22900", "SLES-22901", "SLPS-02462"] }
     },
     {
       "id": "disc4",
       "optional": true,
-      "label": "Disc 4: Koudelka USA (SLUS-01102). Pick the .cue file (or a .chd).",
+      "label": "Disc 4 of Koudelka (any release). Pick the .cue file (or a .chd).",
       "role": "disc",
       "formats": [{ "type": "file", "extensions": ["cue", "chd", "bin"] }],
-      "check": { "ids": ["SLUS-01102"] }
+      "check": { "ids": ["SLUS-01102", "SLES-32897", "SLES-32898", "SLES-32899", "SLES-32900", "SLES-32901", "SLPS-02463"] }
     }
   ],
   "prepare": {
