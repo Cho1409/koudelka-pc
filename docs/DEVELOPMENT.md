@@ -240,10 +240,16 @@ quadros e monta o pacote para o `fmv_hd` do psxrecomp.
 1. `kdtool fmv-extract <disco.cue|bin> <saida> [--movie SC00]`: uma pasta por filme de
    `/MOVIE`, com `frames/000000.png` (320x240), `frames.csv` (setores de cada quadro) e
    `movie.json`. Por padrão o quadro sai limpo para ampliar: deblocking nas bordas dos
-   blocos 8x8 do MDEC (`--deblock 0-3`, padrão 2, mais forte quanto maior o qscale do
+   blocos 8x8 do MDEC (`--deblock 0-3`, padrão 1, mais forte quanto maior o qscale do
    quadro) e cor interpolada em vez de duplicada (`--chroma smooth|nearest`). `--raw`
    desliga os dois e dá a saída exata do PS1. O runtime reconhece o quadro por médias de
    luma em células de 20x20, que a limpeza quase não muda.
+   Comparado em 12 quadros de SC00, SC02, SC05 e SC12 (2026-12-15): o nível 1 tira o
+   degrau dos blocos (razão borda/interior de 1,21 para 1,00) e perde 4% de detalhe;
+   os níveis 2 e 3 já borram painéis escuros. Entre os modelos, o
+   `realesr-animevideov3` ficou melhor: o `x4plus` inventa textura e muda tons escuros,
+   e o `x4plus-anime` cria contornos e faixas. Na abertura, o `fmv_hd` aceitou o pacote
+   limpo com `misses` parado.
 2. Amplie os quadros para outra pasta, com os mesmos números (PNG ou JPG, a partir de 0).
    Com quadros intermediários, use `--sub N`: o número é `quadro * N + k`.
 3. `kdtool fmv-pack <saida>/SC00 <quadros_hd> <fmv_hd> [--sub N] [--quality 90]`: grava

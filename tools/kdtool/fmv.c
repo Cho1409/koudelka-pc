@@ -343,7 +343,7 @@ typedef struct {
 } str_frame_asm;
 
 /* Limpeza do quadro antes de ampliar (ver mdec_v2.h). Padrão dos pacotes HD. */
-static mdec_post g_post = {2, 1};
+static mdec_post g_post = {1, 1};
 
 static int flush_str_frame(str_frame_asm *fa, const char *frames_dir, FILE *csv_fp,
                            uint32_t *out_idx, uint32_t *movie_w, uint32_t *movie_h,
