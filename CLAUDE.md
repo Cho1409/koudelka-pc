@@ -118,6 +118,56 @@ python psxrecomp\tools\title.py build --project-root . --mode release --disc "Di
   executável. O jogo só salva em salas com **[S]** antes do nome (Círculo →
   Temporary Save).
 
+## RecompLauncher (SDK)
+
+Resumo do que o projeto usa. As regras mudam: antes de mexer, leia as fontes
+(o `curl` para recomplauncher.com é bloqueado na nuvem; use WebFetch, ou o
+raw.githubusercontent.com para os docs do repo).
+
+- **Fontes:** [SDK](https://recomplauncher.com/sdk) →
+  [guia](https://recomplauncher.com/sdk-files/guide.md) (= `docs/DEVELOPERS.md`);
+  [ADD-SUPPORT.md](https://github.com/elripalda/RecompLauncher/blob/main/docs/ADD-SUPPORT.md)
+  (passo a passo e regras);
+  [schema](https://recomplauncher.com/schema/recomplauncher.json);
+  [Recomp Achievements](https://github.com/elripalda/RecompAchievements)
+  (`docs/adding-it.md`, `docs/SPEC.md`).
+- **`recomplauncher.json`** (raiz do repo; o `package.py` e o `release.yml` o põem
+  no topo do zip). Partes usadas: `inputs` (4 discos, `role: disc`, `check.ids` com
+  os seriais USA, CUE/CHD/BIN), `prepare` (`Koudelka Launcher.exe --prepare
+  --discN={input:discN}`, cada disco num argumento só; `done` = `{install}/KoudelkaPC.build`;
+  `keeps_copy`), `start` (`--play`), `config` (`settings.toml` em TOML, com `new`),
+  `settings` (grupos Video/Sound), `saves` (`{install}/saves/*.mcd`), `folders` e
+  `actions` (botões de mods e memory cards).
+- **Contrato do `prepare`:** sem janela e sem perguntas; imprime `progress <0-1> <texto>`
+  em UTF-8 (pelo menos uma linha por hora); `wrong-input <id> <motivo>` para disco
+  errado; sai com 0. Roda de novo a cada release: se o build está em dia, imprime
+  `progress 1 Already built` e sai com 0. Limpa restos de uma execução cancelada.
+  A última linha impressa é o que o jogador lê no erro.
+- **Ambiente:** o launcher define `RECOMPLAUNCHER=1` (nada de auto-update então),
+  `RECOMPLAUNCHER_DATA` (`{data}` = `{install}/recompdata`), `RECOMPLAUNCHER_MODE`,
+  `RECOMPLAUNCHER_VERSION`. Escreva só em `{install}` e `{data}` (caches em
+  `{data}/cache`); nada de `%APPDATA%`, admin ou instalador.
+- **Releases:** tag `vX.Y.Z` com o zip anexado; um arquivo por sistema com SO e CPU
+  no nome (`...-Windows-x64.zip`); zip portátil (uma pasta no topo é desembrulhada);
+  arquivos com `debug`, `symbols`, `pdb`, `source` no nome são ignorados; a
+  atualização descompacta por cima (não inclua o `settings.toml` do jogador no zip);
+  pre-release = beta. Crash report leva o `.log` mais novo de `folders.logs`.
+  Linux (marco futuro): tarball + AppImage da mesma pasta.
+- **Conquistas:** separadas do `recomplauncher.json`. A biblioteca C
+  (`third_party/RecompAchievements`, `rl_achievements.h`) fala com o launcher por
+  um pipe local e não faz nada fora dele. Nosso plugin `src/achievements.c` usa o
+  modo **events**: `rl_ach_init("psx", ...)`, `rl_ach_frame()` por VBlank,
+  `rl_ach_event`/`rl_ach_event_earlier`, `rl_ach_save_loaded()` e `rl_ach_casual()`
+  (cheats, save state, rewind). A lista oficial (títulos, pontos 5/10/25/50, ícones,
+  Beaten/Mastered) fica no site, feita no
+  [List Builder](https://recomplauncher.com/achievements/make); o nosso rascunho é
+  `docs/achievements/koudelka.json` (eventos em `docs/RE_NOTES.md`, seção
+  Conquistas). Teste local: `RL_ACH_TEST=docs\achievements\koudelka.json`.
+  `"retroachievements": true` só se o jogo logar no RA de verdade (não loga).
+- **Listagem:** o Adso envia à mão em https://recomplauncher.com/submit?platform=pc;
+  nunca envie por ele. Já listado, basta o JSON no próximo release. Para conferir o
+  arquivo: no launcher, Settings → Developers → Developer tools → "Add a build".
+
 ## Estado (2026-12-13)
 
 Funciona: boot pela OpenBIOS, abertura, FMVs, som (níveis medidos, sem conferir
