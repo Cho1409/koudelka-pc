@@ -252,16 +252,19 @@ disco 1.
   último seek) achados casando o código da USA por padrão de instrução (opcode
   e registradores, sem imediatos): `src/koudelka_region.h`. Os plugins
   descobrem a versão pelas duas instruções de store na RAM.
-- Heap: só vale com `ram_checked`. Europe conferida na primeira batalha: nível
-  0x801CE02B/0x801CFA2B/0x801D142B, EXP 0x801CE100/0x801CFB00/0x801D1500, HP da
-  Koudelka 0x801D13C4, tag de unidade 0x80017AF0; flags de história iguais às da
-  USA. No Japão o timer fica em +0x174 (USA +0x1C4): a estrutura muda.
+- Heap (`ram_checked`): conferido nas 7 versões na primeira batalha vencida
+  (EXP da Koudelka 0 → 62; a vitória liga o bit 5 de `story_flags+0x10`).
+  Valores em `src/koudelka_region.h`. Europe e Italy: personagens 0x14/0x0C/0x04
+  bytes antes da USA, flags iguais. France, Germany e Spain: mais 4 bytes antes,
+  flags em 0x801D93EC. Japão: a estrutura do personagem tem 12 bytes a menos
+  entre +0x50 e +0x78 (nível +0x6F, EXP +0x144), timer em +0x174; Círculo
+  confirma e Cross cancela (um teste automático precisa de Círculo).
 - Dados: BDT, BGM, EFFECT, EVTSOUND, MODEL, MOTION, MGS iguais em todas. Nos
   MDT a imagem do cenário (seções 0 e 1) é idêntica; mudam só script e texto.
   FMVs PAL: 320x256 a 12,5 fps, SC00 dividida em SC00/SC00A/SC00B. Japão: SC01
   e SC02 iguais às da USA.
-- Europe testada: 99,99% nativo, título no quadro 900, primeira batalha
-  vencida, conquistas ligadas. As faixas azuis do quadro 300 são da animação da
+- Todas testadas até a primeira batalha vencida, 99,986% a 99,99% nativo.
+  Europe: título no quadro 900, instalação pelo launcher testada. As faixas azuis do quadro 300 são da animação da
   Infogrames.
 - O primeiro inimigo pode subir os próprios atributos na luta (HP máximo 256
   para 289, nas duas versões): o evento de chefe usa o HP máximo de quando a
