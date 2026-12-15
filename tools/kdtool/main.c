@@ -17,7 +17,7 @@
 
 #include <stdlib.h>
 #include <string.h>
-#include <direct.h>
+#include "commands.h"
 
 static uint8_t *read_file(const char *path, size_t *len)
 {
@@ -177,6 +177,8 @@ static void usage(void)
           "  kdtool dump    <disco> <dir_saida>\n"
           "  kdtool exe     <arquivo.exe>\n"
           "  kdtool funcs   <arquivo.exe>\n"
+          "  kdtool bg-extract <disco.cue|bin|chd> <dir_saida>\n"
+          "  kdtool bg-pack <extraido> <ampliado> <replacements> --scale N (1-16)\n"
           "  kdtool tocue   <disco.chd> <saida.cue>\n", stderr);
 }
 
@@ -185,6 +187,9 @@ int main(int argc, char **argv)
     if (argc < 3) { usage(); return 2; }
     const char *cmd = argv[1];
 
+    if ((!strcmp(cmd, "bg-extract") && argc == 4) ||
+        (!strcmp(cmd, "bg-pack") && argc == 7 && !strcmp(argv[5], "--scale")))
+        return bg_command(argc, argv);
     if (!strcmp(cmd, "info"))    return cmd_info(argv[2]);
     if (!strcmp(cmd, "ls")) {
         int rec = 0; const char *path = NULL;

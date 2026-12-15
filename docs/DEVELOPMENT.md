@@ -167,6 +167,23 @@ build/kdtool/kdtool.exe tocue   "Disc/Koudelka (USA) (Disc 2).chd" "Disc/cue/dis
 
 Tudo em `extracted/`, `Disc/` e `build/` fica fora do git.
 
+### Cenários em HD feitos pelo jogador
+
+Nenhuma imagem do jogo é distribuída: cada pessoa extrai do próprio disco, amplia
+com a ferramenta que preferir e monta o pacote.
+
+1. `kdtool bg-extract <disco.cue|bin|chd> <extraido>`: uma pasta por vista (`/MDT`),
+   com `layer_bg.png` (fundo, 320x240), um PNG por grupo da frente (luzes, chamas,
+   objetos que cobrem o personagem), `view.json` e `native.bin`.
+2. Amplie os PNGs N vezes para outra pasta, com os mesmos nomes (`<ampliado>/<VISTA>/layer_*.png`,
+   320N x 240N). O que faltar é ampliado sem filtro.
+3. `kdtool bg-pack <extraido> <ampliado> <pacote>/replacements --scale N` (1 a 16).
+4. Ligue o mod `psx.enhancement.hd-textures` com `replacements = "true"` e a pasta
+   `<pacote>`, em OpenGL, com resolução interna de pelo menos N vezes.
+
+O contorno dos objetos da frente continua o do PS1, porque a transparência vem dos
+texels originais. Formato MDT e nomes dos arquivos: comentários em `tools/kdtool/bg_*.c`.
+
 ## Testes
 
 Um comando roda o mesmo fluxo do CI, sem nada do jogo:
