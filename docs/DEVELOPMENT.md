@@ -264,7 +264,12 @@ tamanho dos STRs pendentes (10 setores por quadro) e pelo número real de quadro
 após a extração. O tempo varia conforme a GPU e o modelo.
 
 O RIFE usa `-m rife-v4.6 -n <quadros × sub>` para 30 ou 60 fps. O arquivo
-`i+1` passa a ser o quadro `i`. O `fmv-pack` grava em uma pasta isolada. Só
+`i+1` passa a ser o quadro `i`. O RIFE não reconhece cortes e misturaria as duas
+cenas, então `scene_cuts()` compara os quadros originais (luma em células de 8x8) e,
+no corte, os quadros intermediários repetem o último da cena anterior. É corte quando
+a diferença média passa de 8 e de 1,45 vez a maior dos dois pares de cada lado (mais
+1). Ajustado em 10 filmes (2026-12-15): nos casos duvidosos, revistos a olho, nenhum
+movimento ou fade foi marcado, e 4 cortes colados a movimento rápido escaparam. O `fmv-pack` grava em uma pasta isolada. Só
 depois do sucesso o launcher troca a pasta do filme e atualiza `liste.txt`
 atomicamente. A marca `hdpack.txt` registra modelo, escala, taxa e quantidade
 de quadros. Isso evita refazer o SC00 nos demais discos. Em `launcher.ini`,

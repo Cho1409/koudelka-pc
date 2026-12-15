@@ -40,15 +40,17 @@ int main(int argc, char** argv) {
         unsigned char* p = pixels + 4*i;
         p[0] = 30 + k*30; p[1] = 60 + k*30; p[2] = 90 + k*30; p[3] = k == 3 ? 0 : 255;
     }
-    int count = rife ? atoi(n) : 2;
+    int count = rife ? atoi(n) : 1000;
     for (int i = 0; i < count; ++i) {
         char name[256];
         if (!rife) {
             snprintf(name, sizeof name, "%s/%06d.png", in, i);
             FILE* f = fopen(name, "rb");
+            if (!f && i) break;
             if (!f) return 10;
             fclose(f);
         }
+        for (int k = 0; rife && k < w*h; ++k) pixels[4*k] = (unsigned char)(i * 7);
         snprintf(name, sizeof name, rife ? "%s/%08d.png" : "%s/%06d.png", out, i+rife);
         if (!stbi_write_png(name, w, h, 4, pixels, w*4)) return 11;
     }

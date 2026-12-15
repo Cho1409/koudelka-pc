@@ -414,8 +414,40 @@ void Job::backgrounds(const fs::path& cwd, const fs::path& source, int disc, con
 
 namespace {
 // kpc2: quadros extraídos com deblocking e cor interpolada (kdtool fmv-extract).
+// cuts: os quadros criados entre duas cenas repetem o último da cena que termina.
 std::string movie_key(const Options& opt) {
-    return "kpc2 " + opt.model + " " + std::to_string(opt.scale) + " " + std::to_string(opt.fps);
+    return "kpc2 " + opt.model + " " + std::to_string(opt.scale) + " " + std::to_string(opt.fps) +
+           (opt.fps > 15 ? " cuts" : "");
+}
+
+// Luma do quadro original em células de 8x8.
+std::vector<int> thumbnail(const fs::path& png) {
+    int w = 0, h = 0, channels;
+    std::unique_ptr<unsigned char, decltype(&stbi_image_free)> p(nullptr, stbi_image_free);
+    if (FILE* f = _wfopen(png.c_str(), L"rb")) {
+        p.reset(stbi_load_from_file(f, &w, &h, &channels, 1));
+        fclose(f);
+    }
+    if (!p || w != 320 || h != 240) throw Error(T("Missing or invalid HD image."));
+    std::vector<int> cells(40 * 30);
+    for (int y = 0; y < h; ++y)
+        for (int x = 0; x < w; ++x) cells[y/8*40 + x/8] += p.get()[y*w + x];
+    return cells;
+}
+
+// cut[i]: a cena muda entre os quadros i e i + 1. O salto precisa ser grande e se
+// destacar dos dois pares de cada lado: em movimento rápido e em fades a diferença
+// alta se repete nos vizinhos. Limiares medidos em 10 filmes (docs/DEVELOPMENT.md).
+std::vector<bool> scene_cuts(const std::vector<double>& diff) {
+    int n = (int)diff.size();
+    std::vector<bool> cut(n);
+    for (int i = 0; i < n; ++i) {
+        double around = 0;
+        for (int j = std::max(0, i - 2); j < std::min(n, i + 3); ++j)
+            if (j != i) around = std::max(around, diff[j]);
+        cut[i] = diff[i] > 8 && diff[i] > 1.45 * (around + 1);
+    }
+    return cut;
 }
 
 bool complete(const fs::path& root, const std::string& name, const Options& opt) {
@@ -475,6 +507,24 @@ void Job::movie(const fs::path& cwd, const fs::path& source, const std::string& 
             verify_image(w / "rife" / png, options.scale);
             fs::rename(w / "rife" / png, w / "interpolated" / frame(i));
         }
+        // O RIFE não reconhece cortes e mistura as duas cenas. Segura a primeira.
+        std::vector<double> diff;
+        auto last = thumbnail(w / raw / "frames" / frame(0));
+        for (int i = 1; i < count; ++i) {
+            check();
+            auto next = thumbnail(w / raw / "frames" / frame(i));
+            double sum = 0;
+            for (size_t c = 0; c < next.size(); ++c) sum += std::abs(next[c] - last[c]);
+            diff.push_back(sum / (320 * 240));
+            last = std::move(next);
+        }
+        auto cuts = scene_cuts(diff);
+        for (size_t i = 0; i < cuts.size(); ++i)
+            for (int k = 1; cuts[i] && k < sub; ++k) {
+                check();
+                fs::copy_file(w / "interpolated" / frame(int(i) * sub), w / "interpolated" / frame(int(i) * sub + k),
+                              fs::copy_options::overwrite_existing);
+            }
     }
     report(base + .85f * span, label + T("Packing..."));
     run(w, kd, {"fmv-pack", raw, sub > 1 ? "interpolated" : "hd", "out", "--sub", std::to_string(sub)});

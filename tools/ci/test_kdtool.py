@@ -201,7 +201,7 @@ def run(kd: str, *args: str) -> str:
     return out
 
 
-def str_frame(number: int) -> list[bytes]:
+def str_frame(number: int, luma: int | None = None) -> list[bytes]:
     def block(dc: int, ac: str = "") -> str:
         return f"{dc & 1023:010b}" + ac + "10"
 
@@ -213,6 +213,8 @@ def str_frame(number: int) -> list[bytes]:
     rest = "".join(block(0) * 2 + block(4 * (3 * (i // 15) - i % 15)) * 4
                    for i in range(1, 300))
     bits = flat * 300 if number == 1 else special + rest
+    if luma is not None:  # plain grey frame: 4 steps of DC are one level of luma
+        bits = (block(0) * 2 + block(luma) * 4) * 300
     bits += "0111111111"
     bits += "0" * (-len(bits) % 32)
     header = struct.pack("<4H", 1824, 0x3800, 8, 2)

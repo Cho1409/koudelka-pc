@@ -13,12 +13,14 @@ from pathlib import Path
 from test_kdtool import SECTOR, both32, build_iso, dirrec, png_row, str_frame, test_folder, to_bin
 
 
-def movie_disc() -> bytes:
+def movie_disc(frames=(str_frame(1), str_frame(2))) -> bytes:
+    sectors = b"".join(b"".join(f) for f in frames)
+    count = len(sectors) // SECTOR
     iso = bytearray(build_iso()[0][:18*SECTOR])
-    iso[16*SECTOR+80:16*SECTOR+88] = both32(24)
+    iso[16*SECTOR+80:16*SECTOR+88] = both32(20 + count)
     iso += dirrec(b"MOVIE", 19, SECTOR, True).ljust(SECTOR, b"\0")
-    iso += dirrec(b"SC00.STR;1", 20, 4*SECTOR, False).ljust(SECTOR, b"\0")
-    return to_bin(iso + b"".join(str_frame(1) + str_frame(2)))
+    iso += dirrec(b"SC00.STR;1", 20, count*SECTOR, False).ljust(SECTOR, b"\0")
+    return to_bin(iso + sectors)
 
 
 def test(base: Path, launcher: Path, kd: Path):
@@ -134,6 +136,13 @@ def test(base: Path, launcher: Path, kd: Path):
     assert (root / "liste.txt").read_text().splitlines() == ["SC19", "SC00"]
     run(movies, "--disc", "1")
     assert len(list(frames.iterdir())) == 2 and "rife-v4.6" not in log.read_text("utf8")
+    # Slow motion, a cut after the third frame, then a fade: only the cut holds the
+    # earlier frame. The RIFE stand-in paints every output differently.
+    grey = [-200, -192, -184, 16, 24, 104, 184, 264]
+    (game / "星.bin").write_bytes(movie_disc([str_frame(n + 1, y) for n, y in enumerate(grey)]))
+    run(movies, "--disc", "1", "--fps", "60")
+    shown = [(frames / f"{i:06}.jpg").read_bytes() for i in range(32)]
+    assert [i for i in range(1, 32) if shown[i] == shown[i - 1]] == [9, 10, 11]
     assert not [p for p in setup.glob("hd-*") if p.name != "hd-backgrounds"]
     shutil.copyfile(stub, game / "KoudelkaPC.exe")
     (game / "launcher.ini").write_text("[launcher]\nhd_movies = false\n")
