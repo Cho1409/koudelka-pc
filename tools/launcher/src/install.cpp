@@ -264,7 +264,9 @@ void worker(fs::path dir, std::array<std::string, 4> discs, bool cleanup) {
         }
     });
     int rc = run(cmd, src,
-                 {{L"PSXRECOMP_TOOLCHAIN_DIR", tc.wstring()}, {L"PATH", path},
+                 // RETCOMM_TOOLCHAIN_DIR vence o PSXRECOMP_TOOLCHAIN_DIR no psxrecomp: sem
+                 // sobrescrever, um PC com a variável de usuário usaria outro compilador.
+                 {{L"RETCOMM_TOOLCHAIN_DIR", tc.wstring()}, {L"PSXRECOMP_TOOLCHAIN_DIR", tc.wstring()}, {L"PATH", path},
                   {L"PYTHONHOME", L""}, {L"PYTHONPATH", L""}, {L"PYTHONUTF8", L"1"}, {L"PYTHONUNBUFFERED", L"1"}},
                  [](const std::string& l) {
                      // Só o texto da fase de tradução; os números vêm do watcher acima.
