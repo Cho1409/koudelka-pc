@@ -220,9 +220,9 @@ def main():
     print(f"  {freed / 1e6:.0f} MB a menos")
     if "--zip" in sys.argv:
         version = (ROOT / "VERSION").read_text(encoding="utf-8").strip()
-        base = dst.parent / f"KoudelkaPC-v{version}-Windows-x64"
-        print("zip", base.with_suffix(".zip").name)
-        zip_dir(dst, base.with_suffix(".zip"))
+        out = dst.parent / f"KoudelkaPC-v{version}-Windows-x64.zip"
+        print("zip", out.name)
+        zip_dir(dst, out)
     print("ok", dst)
 
 
