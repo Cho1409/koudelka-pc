@@ -8,10 +8,12 @@ Builds a tiny ISO9660 volume with SYSTEM.CNF and a fake PS-X EXE, as both a
 """
 from __future__ import annotations
 
+import json
 import struct
 import subprocess
 import sys
 import tempfile
+import zlib
 from pathlib import Path
 
 SECTOR = 2048
@@ -50,15 +52,117 @@ def fake_exe() -> bytes:
     return bytes(hdr) + text
 
 
+def fake_mdt() -> bytes:
+    # Tag 7 deliberately differs from the CLUT index. The first tile is shared.
+    palette = struct.pack("<4H", 0, 31, 0x83E0, 0x7C00).ljust(512, b"\0")
+    page = bytearray([1]) * 32768
+    page[16:18], page[32:34], page[48] = (0, 2), (3, 2), 2
+    tail = bytearray(0xB0)
+    struct.pack_into("<HH", tail, 4, 320, 240)
+    tail += struct.pack("<HH", 2, 1)
+    tail += struct.pack("<HHB3xHH4x", 1, 1, 0, 9, 5)
+    tail += struct.pack("<IIIH2x", 9, 7000, 0x010207, 3)
+    for u, x in [(16, 0), (32, 16), (48, -1)]:
+        tail += struct.pack("<BBBxhh", 0, u, 0, x, 0)
+    tail += struct.pack("<IIIH2x", 4, 8000, 7, 1)
+    tail += struct.pack("<BBBxhh", 0, 16, 0, 32, 0)
+    data = b"KMC\x07" + palette + struct.pack("<IIB3xI", 128, 256, 8, len(page)) + page + tail
+    section = struct.pack("<H2sIBB2s", 1, b"MK", len(data), 1, 1, b"\xab\xab") + data
+    header = struct.pack("<4sIB3sII", b"mdt0", 64 + len(section), 8, b"ZZZ", 76, len(section))
+    return header.ljust(76, b"\0") + section
+
+
+def png_row(path: Path, width: int, height: int) -> bytes:
+    # Only the first RGBA scanline is needed. Above and above-left are zero
+    # for every filter, so Paeth reduces to Sub. No Pillow dependency in CI.
+    data = path.read_bytes()
+    assert data[16:29] == struct.pack(">IIBBBBB", width, height, 8, 6, 0, 0, 0), path
+    compressed = bytearray()
+    pos = 8
+    while pos < len(data):
+        size, kind = struct.unpack_from(">I4s", data, pos)
+        if kind == b"IDAT":
+            compressed += data[pos + 8:pos + 8 + size]
+        pos += size + 12
+    raw = zlib.decompress(compressed)
+    assert len(raw) == (width * 4 + 1) * height, path
+    row = bytearray(raw[1:1 + width * 4])
+    for i in range(4, len(row)):
+        left = row[i - 4]
+        row[i] = (row[i] + (0, left, 0, left // 2, left)[raw[0]]) % 256
+    return bytes(row)
+
+
+def test_background(kd: str, t: Path) -> tuple[bool, str]:
+    def chunk(kind: bytes, data: bytes) -> bytes:
+        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+
+    def write_png(path: Path, row: bytes, height: int) -> None:
+        header = struct.pack(">IIBBBBB", len(row) // 4, height, 8, 6, 0, 0, 0)
+        encoded = zlib.compress((b"\0" + row) * height)
+        path.write_bytes(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header) + chunk(b"IDAT", encoded) + chunk(b"IEND", b""))
+
+    source = t / "disco \u65e5\u672c"
+    source.mkdir()
+    (source / "test.bin").write_bytes((t / "test.bin").read_bytes())
+    cue = source / "sample.cue"
+    cue.write_text('FILE "test.bin" BINARY\n  TRACK 01 MODE2/2352\n    INDEX 01 00:00:00\n', encoding="ascii")
+    extracted, up, out = t / "extração 日本", t / "HD", t / "pack"
+    run(kd, "bg-extract", str(cue), str(extracted))
+    room = extracted / "ROOM"
+    view = json.loads((room / "view.json").read_bytes())
+    assert view["pages"] == view["cluts"] == 1 and len(view["tiles"]) == 4, view.keys()
+    assert any(dict(group=9, depth=7000, page=0, u=48, v=0, x=-1, y=0, clut=7, blend=2,
+                    semi=1).items() <= tile.items() for tile in view["tiles"]), view["tiles"]
+    assert (room / "layer_bg.png").stat().st_size < 320 * 240, "sparse PNG should compress"
+    bg = png_row(room / "layer_bg.png", 320, 240)
+    fg = png_row(room / "layer_9.png", 320, 240)
+    assert bg[:4] == bg[128:132] == bytes(4) and bg[132:136] == bytes((0, 255, 0, 255)), "background"
+    assert fg[64:68] == bytes((0, 0, 255, 255)) and fg[128:132] == bytes(4), "overlay"
+
+    # Deliberately supply zero alpha even over occupied texels. Leave layer 9 absent.
+    (up / "ROOM").mkdir(parents=True)
+    pixel = bytes((100, 90, 80, 0))
+    write_png(up / "ROOM/layer_bg.png", bytes(64 * 4) + pixel * (640 - 64), 480)
+    # Distinguish nearest-neighbour fallback from simply leaving native RGB in the atlas.
+    marker = bytes((12, 34, 56, 255))
+    write_png(room / "layer_9.png", fg[:64] + marker + fg[68:], 240)
+    pack = ("bg-pack", str(extracted), str(up), str(out), "--scale")
+    assert "1 tiles" in run(kd, *pack, "2"), "skipped tile count"
+    suffix = "8D3305ADC3CDAD21-C94E52DE3EDFCA8D-64x256-0-0-128x256-P0-255.png"
+    assert {p.name for p in out.glob("*.png")} == {f"texupload-{m}-{suffix}" for m in ("P8", "STP8")}, "names"
+    for mode, alpha in [("P8", 255), ("STP8", 143)]:
+        row = png_row(out / f"texupload-{mode}-{suffix}", 256, 512)
+        green = bytes((0, 255, 0, alpha))
+        assert row[128:144] == bytes(8) + (pixel[:3] + bytes([alpha])) * 2, f"{mode} mask/priority"
+        assert row[256:272] == marker * 2 + green * 2, f"{mode} fallback"
+        assert row[384:392] == green * 2, f"{mode} clipped tile"
+    for scale in ("0", "17", "2x"):
+        assert subprocess.run([kd, *pack, scale], capture_output=True).returncode != 0, scale
+    write_png(up / "ROOM/layer_bg.png", pixel * 320, 240)
+    assert subprocess.run([kd, *pack, "2"], capture_output=True).returncode != 0, "wrong dimensions"
+    (room / "native.bin").write_bytes(bytes(32768 + 512))
+    assert subprocess.run([kd, *pack, "1"], capture_output=True).returncode != 0, "bad native hash"
+    return True, ""
+
+
 def build_iso() -> tuple[bytes, dict[str, bytes]]:
     cnf = b"BOOT = cdrom:\\TEST.EXE;1\r\nTCB = 4\r\nEVENT = 10\r\nSTACK = 801FFFF0\r\n"
     exe = fake_exe()
     files = {"SYSTEM.CNF": cnf, "TEST.EXE": exe}
     root_lba, cnf_lba, exe_lba = 18, 19, 20
     total = exe_lba + len(exe) // SECTOR
+    mdt = fake_mdt()
+    mdt_lba, sub_lba, file_lba = total, total + 1, total + 2
+    total = file_lba + (len(mdt) + SECTOR - 1) // SECTOR
     root = dirrec(b"\0", root_lba, SECTOR, True) + dirrec(b"\1", root_lba, SECTOR, True)
     root += dirrec(b"SYSTEM.CNF;1", cnf_lba, len(cnf), False)
     root += dirrec(b"TEST.EXE;1", exe_lba, len(exe), False)
+    root += dirrec(b"MDT", mdt_lba, SECTOR, True)
+    folder = dirrec(b"\0", mdt_lba, SECTOR, True) + dirrec(b"\1", root_lba, SECTOR, True)
+    folder += dirrec(b"SUB", sub_lba, SECTOR, True)
+    sub = dirrec(b"\0", sub_lba, SECTOR, True) + dirrec(b"\1", mdt_lba, SECTOR, True)
+    sub += dirrec(b"ROOM.MDT;1", file_lba, len(mdt), False)
     pvd = bytearray(SECTOR)
     pvd[0:7] = b"\x01CD001\x01"
     pvd[40:72] = b"KDTOOL_TEST".ljust(32)
@@ -72,6 +176,7 @@ def build_iso() -> tuple[bytes, dict[str, bytes]]:
     term[0:7] = b"\xffCD001\x01"
     img = bytes(16 * SECTOR) + bytes(pvd) + bytes(term) + root.ljust(SECTOR, b"\0")
     img += cnf.ljust(SECTOR, b"\0") + exe
+    img += folder.ljust(SECTOR, b"\0") + sub.ljust(SECTOR, b"\0") + mdt.ljust((total - file_lba) * SECTOR, b"\0")
     assert len(img) == total * SECTOR
     return img, files
 
@@ -101,7 +206,9 @@ def main() -> int:
     kd = str(Path(sys.argv[1]).resolve())
     iso, files = build_iso()
     failures = 0
-    with tempfile.TemporaryDirectory() as tmp:
+    build = Path(__file__).resolve().parents[2] / "build"
+    build.mkdir(exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=build) as tmp:
         t = Path(tmp)
         (t / "test.iso").write_bytes(iso)
         (t / "test.bin").write_bytes(to_bin(iso))
@@ -128,6 +235,7 @@ def main() -> int:
         bad.write_bytes(b"\0" * 4096)
         checks.append(("exe rejects non-EXE",
                        lambda: (subprocess.run([kd, "exe", str(bad)], capture_output=True).returncode != 0, "accepted garbage")))
+        checks.append(("bg-extract + bg-pack", lambda: test_background(kd, t)))
         for name, fn in checks:
             try:
                 ok, detail = fn()

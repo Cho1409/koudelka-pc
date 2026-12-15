@@ -8,7 +8,9 @@ set(CMAKE_C_STANDARD_REQUIRED ON)
 
 get_filename_component(KD_REPO_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/../.." ABSOLUTE)
 
-add_executable(kdtool main.c disc.c psxexe.c chd2cue.c)
+add_executable(kdtool main.c psxexe.c chd2cue.c
+    $<IF:$<PLATFORM_ID:Windows>,disc.c,disc_posix.c>
+    bg_extract.c bg_pack.c bg_io.c bg_png.c bg_view.c)
 
 if(CMAKE_C_COMPILER_ID MATCHES "Clang|GNU")
     target_compile_options(kdtool PRIVATE -Wall -Wextra -Wno-unused-parameter)
