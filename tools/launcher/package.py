@@ -81,6 +81,66 @@ def copy_toolchain(dest: Path):
     shutil.copytree(src, dest, ignore=ignore)
 
 
+# O que o build do jogador (title.py build, x86_64, sem testes nem depurador)
+# nunca usa. Padrões fnmatch relativos à pasta podada; um diretório que casa sai
+# inteiro. Medido no zip da v0.2.0: ~100 MB comprimidos a menos.
+PRUNE_TOOLCHAIN = (
+    # depurador, LSP, analisadores e utilitários de inspeção
+    "bin/liblldb*", "bin/lldb*", "bin/clangd*", "bin/clang-tidy*", "bin/clang-format*",
+    "bin/clang-query*", "bin/clang-doc*", "bin/clang-include*", "bin/clang-apply*",
+    "bin/clang-change*", "bin/clang-move*", "bin/clang-reorder*", "bin/clang-pseudo*",
+    "bin/find-all-symbols*", "bin/modularize*", "bin/pp-trace*",
+    "bin/llvm-readelf*", "bin/llvm-readobj*", "bin/llvm-objdump*", "bin/llvm-pdbutil*",
+    "bin/llvm-cov*", "bin/llvm-profdata*", "bin/llvm-symbolizer*", "bin/llvm-addr2line*",
+    "bin/llvm-dwarfdump*", "bin/llvm-mca*", "bin/llvm-cxxfilt*", "bin/llvm-strings*",
+    "bin/llvm-size*", "bin/ccache*", "bin/mingw32-make*",
+    "bin/libclang_rt.asan_dynamic*",
+    # atalhos e arquivos de outras arquiteturas (só compilamos x86_64)
+    "bin/aarch64-*", "bin/arm64ec-*", "bin/armv7-*", "bin/i686-*", "bin/*uwp-*",
+    "aarch64-w64-mingw32", "arm64ec-w64-mingw32", "armv7-w64-mingw32", "i686-w64-mingw32",
+    # runtimes do clang para Linux, sanitizers, fuzzers e outras arquiteturas
+    "lib/clang/*/lib/linux",
+    "lib/clang/*/lib/windows/*fuzzer*", "lib/clang/*/lib/windows/*san*",
+    "lib/clang/*/lib/windows/*memprof*", "lib/clang/*/lib/windows/*i386*",
+    "lib/clang/*/lib/windows/*aarch64*", "lib/clang/*/lib/windows/*arm*",
+    "lib/libscanbuild", "lib/libear",
+    # Python embutido: só a biblioteca padrão que os scripts usam
+    "python/Lib/site-packages/pip*", "python/Lib/ensurepip", "python/Lib/idlelib",
+    "python/Lib/tkinter", "python/Lib/turtledemo", "python/Lib/test", "python/Lib/unittest/test",
+    "python/Lib/lib2to3", "python/Lib/pydoc_data", "python/tcl", "python/DLLs/tcl86t.dll",
+    "python/DLLs/tk86t.dll", "python/DLLs/_tkinter.pyd", "python/Scripts/pip*",
+    "**/__pycache__",
+    # documentação
+    "share/doc", "share/man", "share/cmake-*/Help",
+)
+PRUNE_SOURCE = (
+    # psxrecomp: compilador de overlays em tempo de execução (usamos
+    # static_overlays = true), docs, CI e arquivos de teste do ELFIO
+    "psxrecomp/overlay_toolchain", "psxrecomp/docs", "psxrecomp/.github",
+    "psxrecomp/recompiler/lib/ELFIO/tests", "psxrecomp/recompiler/lib/ELFIO/examples",
+    # recomp-ui: arte de PS2, que nenhum alvo do cmake usa
+    "recomp-ui/assets/consoles/ps2",
+)
+PRUNE_WEBP = ("webp_js", "examples/*.webp", "examples/*.png", "doc", "swig", "android",
+              "ios", "xcframeworkbuild.sh", "gradle", "build.gradle", "gradlew*")
+
+
+def prune(root: Path, patterns) -> int:
+    """Apaga o que casa com os padrões e devolve quantos bytes saíram."""
+    freed = 0
+    for pat in patterns:
+        for p in sorted(root.glob(pat), key=lambda x: len(x.parts), reverse=True):
+            if not p.exists():
+                continue
+            if p.is_dir() and not p.is_symlink():
+                freed += sum(f.stat().st_size for f in p.rglob("*") if f.is_file())
+                shutil.rmtree(p)
+            else:
+                freed += p.stat().st_size
+                p.unlink()
+    return freed
+
+
 def fetch_webp(dest: Path) -> Path:
     """Baixa e confere (SHA-256) o libwebp fixado pelo psxrecomp."""
     manifest = ROOT / "psxrecomp" / "third_party" / "deps.manifest"
@@ -102,6 +162,16 @@ def fetch_webp(dest: Path) -> Path:
         tar.extractall(dest, filter="data")
     tops = [p for p in dest.iterdir()]
     return tops[0] if len(tops) == 1 and tops[0].is_dir() else dest
+
+
+def zip_dir(src: Path, out: Path):
+    """Zip com uma pasta no topo, compressão máxima e ordem estável."""
+    import zipfile
+    out.unlink(missing_ok=True)
+    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
+        for f in sorted(src.rglob("*")):
+            if f.is_file():
+                z.write(f, Path(src.name) / f.relative_to(src))
 
 
 def main():
@@ -143,11 +213,16 @@ def main():
     shutil.copytree(webp, setup / "deps" / "libwebp", ignore=shutil.ignore_patterns(".git"))
     print("toolchain")
     copy_toolchain(setup / "toolchain")
+    print("removendo o que o build não usa")
+    freed = prune(setup / "toolchain", PRUNE_TOOLCHAIN)
+    freed += prune(setup / "source", PRUNE_SOURCE)
+    freed += prune(setup / "deps" / "libwebp", PRUNE_WEBP)
+    print(f"  {freed / 1e6:.0f} MB a menos")
     if "--zip" in sys.argv:
         version = (ROOT / "VERSION").read_text(encoding="utf-8").strip()
-        base = dst.parent / f"KoudelkaPC-v{version}-Windows-x64"
-        print("zip", base.with_suffix(".zip").name)
-        shutil.make_archive(str(base), "zip", dst.parent, dst.name)
+        out = dst.parent / f"KoudelkaPC-v{version}-Windows-x64.zip"
+        print("zip", out.name)
+        zip_dir(dst, out)
     print("ok", dst)
 
 

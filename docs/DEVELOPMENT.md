@@ -83,7 +83,7 @@ jogador a partir do disco dele.
 
 ```powershell
 cmake --build build/kdtool; cmake --build build/launcher
-python tools\launcher\package.py [--zip]   # gera dist\KoudelkaPC_Setup (~700 MB)
+python tools\launcher\package.py [--zip]   # gera dist\KoudelkaPC_Setup (~500 MB; zip ~137 MB, ver PRUNE_* no package.py)
 ```
 
 | Pasta do pacote | Conteúdo |
