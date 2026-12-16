@@ -22,6 +22,7 @@ Koudelka PC
 - **Keyboard and controller remapping**, with analog dead zone, plus rebindable game hotkeys.
 - **Problem reports:** each session writes `KoudelkaPC_log.txt`, and About > Create report packs the log and diagnostics into a .zip.
 - **Recomp Achievements:** started from [RecompLauncher](https://recomplauncher.com), the game reports achievements (story progress, the first battle, levels, battles won). Cheats, save states and rewind make the session Casual.
+- **RetroAchievements (casual):** sign in on the launcher's Saves page and the USA release earns the [Koudelka set](https://retroachievements.org/game/11369) on your RetroAchievements profile, with a notice in the game for each unlock. RetroAchievements allows recomps in casual mode only. Your password is never stored, only a sign-in token in the game folder. RetroAchievements support powered by RetroAchievements (retroachievements.org).
 - **Mods:** psxrecomp mod packages can be turned on and off from the launcher.
 - **Launcher in five languages:** English, Brazilian Portuguese, Japanese, Russian and Simplified Chinese.
 

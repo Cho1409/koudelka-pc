@@ -3,6 +3,7 @@
   "format": 1,
   "name": "Koudelka PC",
   "repo": "Cho1409/koudelka-pc",
+  "retroachievements": true,
   "inputs": [
     {
       "id": "disc1",

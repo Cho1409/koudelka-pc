@@ -26,6 +26,7 @@
 #include "stb_image_write.h"
 
 #include <cstdio>
+#include <cstdlib>
 #include <fstream>
 #include <cstring>
 #include <ctime>
@@ -43,6 +44,8 @@
 #include "discscan.hpp"
 #include "lang.hpp"
 #include "tinyfiledialogs.h"
+#include <rl_achievements.h>
+#include <rl_retroachievements.h>
 
 #ifndef KL_VERSION
 #define KL_VERSION "dev"
@@ -1116,6 +1119,92 @@ static void states_section() {
     }
 }
 
+// ---------------------------------------------------------------- RetroAchievements
+// The game plays the set (src/achievements.c); here the player only signs in.
+// The library keeps retroachievements.json (user name and token, never the
+// password) in the game folder, where the game reads it.
+static bool g_ra_started = false;
+static std::string g_ra_error;
+static char g_ra_user[128];
+static char g_ra_pass[256];
+
+static uint32_t ra_no_memory(uint32_t, uint8_t*, uint32_t, void*) { return 0; }
+
+static void ra_notice(const rl_ra_notice_t* n, void*) {
+    if (n->kind == RL_RA_NOTICE_SIGN_IN_FAILED || n->kind == RL_RA_NOTICE_SIGN_IN_AGAIN ||
+        n->kind == RL_RA_NOTICE_SERVER_ERROR)
+        g_ra_error = n->text;
+    else if (n->kind == RL_RA_NOTICE_SIGNED_IN)
+        g_ra_error.clear();
+}
+
+static void ra_start() {
+    if (g_ra_started) return;
+    g_ra_started = true;
+    // The launcher is not the game: keep the library from joining RecompLauncher's
+    // session (RL_SESSION) or Test Mode while it starts, then give them back to the game.
+    std::wstring saved[2];
+    bool had[2];
+    const wchar_t* names[2] = {L"RL_SESSION", L"RL_ACH_TEST"};
+    for (int i = 0; i < 2; ++i) {
+        const wchar_t* v = _wgetenv(names[i]);
+        had[i] = v != nullptr;
+        if (v) saved[i] = v;
+        _wputenv_s(names[i], L"");
+    }
+    rl_ach_init("psx", ra_no_memory, nullptr);
+    for (int i = 0; i < 2; ++i)
+        if (had[i]) _wputenv_s(names[i], saved[i].c_str());
+    rl_ra_set_data_dir(g_dir.u8string().c_str());
+    rl_ra_on_notice(ra_notice, nullptr);
+    rl_ra_enable("KoudelkaPC", KL_VERSION);
+}
+
+static void ra_section() {
+    section("RetroAchievements");
+    ImGui::BeginChild("ra", ImVec2(0, 0), ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeY);
+    ra_start();
+    int st = rl_ra_status();
+    if (st == RL_RA_OFF) {
+        ImGui::TextColored(MUTED, "%s", T("RetroAchievements is not available in this build."));
+    } else if (st == RL_RA_SIGNED_OUT || st == RL_RA_SIGNING_IN) {
+        para(T("Sign in with your RetroAchievements account to earn its Koudelka achievements while you play. "
+               "Your password is not kept: only a sign-in token, in the game folder."), MUTED);
+        label("User name");
+        ImGui::SetNextItemWidth(260);
+        ImGui::InputText("##ra_user", g_ra_user, sizeof g_ra_user);
+        label("Password");
+        ImGui::SetNextItemWidth(260);
+        bool enter = ImGui::InputText("##ra_pass", g_ra_pass, sizeof g_ra_pass,
+                                      ImGuiInputTextFlags_Password | ImGuiInputTextFlags_EnterReturnsTrue);
+        ImGui::BeginDisabled(st == RL_RA_SIGNING_IN || !g_ra_user[0] || !g_ra_pass[0]);
+        if (ImGui::Button(st == RL_RA_SIGNING_IN ? T("Signing in...") : T("Sign in")) || (enter && g_ra_pass[0])) {
+            g_ra_error.clear();
+            rl_ra_login(g_ra_user, g_ra_pass);
+            memset(g_ra_pass, 0, sizeof g_ra_pass);  // never kept
+        }
+        ImGui::EndDisabled();
+        ImGui::SameLine();
+        if (ImGui::Button(T("Create an account")))
+            ShellExecuteW(nullptr, L"open", L"https://retroachievements.org/createaccount.php", nullptr, nullptr, SW_SHOWNORMAL);
+        if (!g_ra_error.empty()) ImGui::TextColored(BADC, "%s", g_ra_error.c_str());
+    } else {
+        ImGui::TextColored(OKC, T("Signed in as %s"), rl_ra_user());
+        ImGui::SameLine();
+        if (ImGui::Button(T("Sign out"))) { rl_ra_logout(); g_ra_error.clear(); }
+    }
+    if (st != RL_RA_OFF) {
+        if (installed_region() != 0)
+            ImGui::TextColored(BADC, "%s", T("RetroAchievements only has achievements for the USA release."));
+        para(T("Casual mode: RetroAchievements allows recomps in casual mode only. Unlocks show in the game and on "
+               "your RetroAchievements profile. Cheats pause it."), MUTED);
+        if (ImGui::Button(T("Achievement list")))
+            ShellExecuteW(nullptr, L"open", L"https://retroachievements.org/game/11369", nullptr, nullptr, SW_SHOWNORMAL);
+        ImGui::TextColored(MUTED, "%s", RL_RA_CREDIT);
+    }
+    ImGui::EndChild();
+}
+
 static void page_saves() {
     heading("Saves", "Game memory cards (saves folder). Make backups before taking risks.");
     ImGui::Checkbox(T("Back up the cards automatically every time I click Play"), &g_backup_on_play);
@@ -1135,6 +1224,7 @@ static void page_saves() {
         ImGui::Spacing();
         ImGui::TextColored(MUTED, "%s", T("No memory card yet. It is created the first time the game saves."));
         states_section();
+        ra_section();
         return;
     }
     static std::string confirm;  // caminho do backup a restaurar
@@ -1185,6 +1275,7 @@ static void page_saves() {
         ImGui::PopID();
     }
     states_section();
+    ra_section();
     std::string modal = std::string(T("Restore backup?")) + "###restore_modal";
     if (!confirm.empty()) ImGui::OpenPopup(modal.c_str());
     if (ImGui::BeginPopupModal(modal.c_str(), nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
@@ -2264,6 +2355,7 @@ int main(int argc, char** argv) {
     bool quit = false;
     while (!quit) {
         if (g_hd.running) update_hd();
+        if (g_ra_started) rl_ra_idle();  // sign-in answers arrive here
         if (g_running) {
             if (WaitForSingleObject(g_proc.hProcess, 0) == WAIT_OBJECT_0) {
                 CloseHandle(g_proc.hProcess);
