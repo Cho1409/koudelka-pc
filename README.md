@@ -20,6 +20,7 @@ Koudelka PC
 - **Save states and rewind:** F5 saves the exact moment anywhere, Shift+F5 loads it, F7 opens the slots, and F8 rewinds (turn Rewind on in Saves).
 - **Fast forward:** hold Tab, or press F9 to turn it on and off (speed setting 2x to 5x; the real gain depends on the PC).
 - **Keyboard and controller remapping**, with analog dead zone, plus rebindable game hotkeys.
+- **Wait on one button:** with the battle command menu open, Square (X on an Xbox controller) picks Wait without moving the cursor. Works on every release; turn it off in Controls.
 - **Problem reports:** each session writes `KoudelkaPC_log.txt`, and About > Create report packs the log and diagnostics into a .zip.
 - **Recomp Achievements:** started from [RecompLauncher](https://recomplauncher.com), the game reports achievements (story progress, the first battle, levels, battles won). Cheats, save states and rewind make the session Casual.
 - **Mods:** psxrecomp mod packages can be turned on and off from the launcher.
@@ -89,7 +90,7 @@ Everything stays in the game folder.
 | Saves | Memory card contents, backups, restore and import; save states and rewind |
 | Graphics | Renderer, window, internal resolution, filters, presets and HD pack switches |
 | Sound | Volume and enhanced audio |
-| Controls | Keyboard and controller remapping, game hotkeys, fast forward |
+| Controls | Keyboard and controller remapping, Wait button in battle, game hotkeys, fast forward |
 | Cheats | GameShark / Action Replay codes for the US version, applied in game |
 | Mods | Mod packages |
 | HD Packs | Build 2x or 4x backgrounds and 15, 30 or 60 fps movies from your own discs |

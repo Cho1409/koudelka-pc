@@ -307,6 +307,40 @@ disco 1.
   para 289, nas duas versões): o evento de chefe usa o HP máximo de quando a
   unidade foi vista pela primeira vez.
 
+## Wait num botão só (menu de comandos da batalha)
+
+- O menu Action / Move / Wait / Status é um widget do `BATTLE.BIN`, alocado no heap
+  (USA: `0x801590C0` na primeira batalha). Para achá-lo num dump, procure a vtable
+  dele (USA `0x800B7924`), que fica em `menu+0x18`.
+- **Botões:** o tratador de tecla apertada é `func_800D19F0` (USA; `a0` = menu, `a1` =
+  evento do controle, botões em `+0x18` na ordem do PS1, ativo em 1). Ele só é chamado
+  quando o menu tem o foco: submenu de Action, escolha de casa ou alvo, Status e campo
+  têm outros tratadores. Usa Triângulo (Cross no Japão) para voltar, L1/R1 e L2/R2 para
+  a câmera e passa o resto para a lista genérica `func_80063340` (direcional, L1/R1,
+  confirmar). **Nenhum testa Quadrado (`0x8000`)**, por isso ele foi o botão escolhido.
+  Nas versões PAL o botão de voltar vem de um mapa de botões na RAM (`mapa+0x1EE`).
+- **Comandos:** quatro widgets filhos, a cada 0x78 bytes: `menu+0x54FC` Action,
+  `+0x5574` Move, `+0x55EC` Wait, `+0x5664` Status (Japão: `0x52DC`, `0x5354`,
+  `0x53CC`, `0x5444`). Em cada um, `+0x00` é "desligado", `+0x18` a vtable e `+0x68` o
+  id (4, 5, 6, 7). Confirmar chama o método "ativar" (vtable `+0x14`, USA
+  `0x80062988`), que manda o id para `func_800D1B68`; este grava o resultado em
+  `menu+0x5754` (Japão `+0x5538`; 3 = nada escolhido, 6 = Wait) e fecha o menu.
+- **Plugin:** `src/battle_wait.c` (pacote `slus-01051.battle-wait`, ligado por padrão;
+  launcher, Controls) intercepta a entrada do tratador. Com Quadrado, faz as mesmas
+  verificações do jogo (entrada liberada, lista parada, comando ligado) e chama o
+  "ativar" do Wait. O resto segue para o código original. Um contador
+  `battle_wait.used` aparece em `mod_counters` no servidor de debug.
+
+| Versão | Tratador (`battle_menu_pad`) | Wait (`battle_wait_item`) | Ativar | Entrada travada |
+|---|---|---|---|---|
+| USA | 0x800D19F0 | 0x55EC | 0x80062988 | 0x8005618C |
+| Europe | 0x800D1DD8 | 0x55EC | 0x80062CB8 | 0x80056334 |
+| France | 0x800D1DE0 | 0x55EC | 0x80062C40 | 0x800563E0 |
+| Germany | 0x800D1EAC | 0x55EC | 0x80062D20 | 0x8005637C |
+| Italy | 0x800D1E8C | 0x55EC | 0x80062D08 | 0x80056388 |
+| Spain | 0x800D1F18 | 0x55EC | 0x80062D5C | 0x800563E4 |
+| Japan | 0x800D044C | 0x53CC | 0x80061260 | 0x800549C8 |
+
 ## Memory card e jogo além da abertura
 
 - Cartões em `card1.mcd`/`card2.mcd` (128 KB, formato padrão) na pasta do
