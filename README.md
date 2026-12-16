@@ -46,7 +46,7 @@ Discs 2 to 4 are only needed to play past the previous disc. The European releas
 
 ## Installing
 
-1. Download the latest release (none published yet) and extract it to a folder you can write to (not `Program Files`).
+1. Download the [latest release](https://github.com/Cho1409/koudelka-pc/releases/latest) and extract it to a folder you can write to (not `Program Files`).
 2. Run `Koudelka Launcher.exe`. On the first run it opens the **Install** page.
 3. Choose your disc 1 image, or press **Find the discs in a folder...** to pick the folder that holds your images: the launcher finds the four discs by their serial, whatever the file names. Later, the **Discs** page can point the game to another folder the same way, with no copying.
 4. Press **Install**. The launcher copies the discs, recompiles the game with the bundled compiler and assembles the game folder. This takes 5 to 15 minutes.
