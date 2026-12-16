@@ -5,7 +5,7 @@ diagnostics_id = "slus-01051.diagnostics"
 static_overlays = true
 # Ícone do exe (gerado por tools/launcher/make_icon.py).
 icon = "packaging/icon/koudelka.ico"
-# Código próprio do jogo compilado no exe (cheats, conquistas e animação a 60 fps).
-hook_sources = ["src/cheats.c", "src/achievements.c", "src/smooth_animation.c"]
+# Código próprio do jogo compilado no exe (cheats, conquistas, animação a 60 fps e corrida automática).
+hook_sources = ["src/cheats.c", "src/achievements.c", "src/smooth_animation.c", "src/auto_run.c"]
 # Biblioteca do Recomp Achievements (third_party/RecompAchievements, ver CMakeLists.txt).
 link_libraries = ["rl_achievements"]

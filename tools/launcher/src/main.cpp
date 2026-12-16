@@ -1483,6 +1483,14 @@ static void page_controls() {
     ImGui::TextColored(MUTED, T("Connected controllers: %d"), (int)g_pads.size());
     for (auto* p : g_pads) { ImGui::SameLine(); ImGui::TextColored(OKC, "%s", SDL_GetGamepadName(p)); }
     ImGui::Spacing();
+    {
+        // Pacote slus-01051.auto-run (src/auto_run.c), guardado em mods/state.toml.
+        bool found = false;
+        bool run = g_mods.get_enabled("slus-01051.auto-run", "auto-run", &found);
+        if (ImGui::Checkbox(T("Auto-run (hold Triangle to walk)"), &run)) g_mods.set_enabled("slus-01051.auto-run", "auto-run", run);
+    }
+    help("The character runs by default in exploration. In the Japanese version the run button is X, not Triangle. Takes effect the next time the game starts.");
+    ImGui::Spacing();
     if (ImGui::BeginTable("ctl", 3, ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerH)) {
         ImGui::TableSetupColumn(T("PS1 button"), ImGuiTableColumnFlags_WidthFixed, colw("PS1 button", 170));
         ImGui::TableSetupColumn(T("Keyboard"), ImGuiTableColumnFlags_WidthFixed, colw("Keyboard", 230));

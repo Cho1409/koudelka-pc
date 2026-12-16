@@ -258,6 +258,52 @@ Execução sem janela por 5.400 frames (90 s), capturando a cada 300:
   `fmv-pack` (`--lba-offset 24`). O limite do runtime era 16 filmes: subiu para 64
   no fork (PR 1140 no upstream).
 
+## Auto-run (corrida automática, 2026-12-16)
+
+- Quem lê o pad na exploração é o EXE principal, não o overlay FIELD. São dois
+  handlers do personagem do jogador, um por modo de movimento (`char+0x118`):
+  - `0x80072634`, andando (modo 4): com o botão de correr apertado, chama
+    `0x80043740(char, 3)`.
+  - `0x800727DC`, correndo (modo 3): com ele solto, chama `0x80043740(char, 4)`.
+  Os dois começam com `lhu v0, 26(a1)`, `nop`, `nor v0, zero, v0` (botões
+  segurados, ativos em 0) e guardam o resultado em `char+0x140`.
+- Os bits ali são os do jogo, não os do pad: correr = `0x4000`, menu e examinar =
+  `0x1000` e `0x2000`, direcional = `0x00F0`. Na USA correr é Triângulo,
+  o menu é Círculo e examinar é X. Na Europe correr também é Triângulo; no Japão é X.
+- O handler de corrida só olha o botão de correr e o direcional; examinar só existe
+  no de andar. Por isso inverter o bit o tempo todo perderia o botão de examinar.
+- `src/auto_run.c` (pacote `slus-01051.auto-run`, desligado por padrão; launcher,
+  Controles) muda o bit `0x4000` de v0 logo antes do `nor`, com um gancho de
+  instrução (`psx_mod_register_instruction_plugin`, guarda `0x00021027`, listado em
+  `[recompiler] mod_instruction_sites`). Pede corrida só com direção apertada e sem
+  o botão de correr, menu ou examinar. Menus e batalha leem o pad por outro caminho e não mudam.
+- O liga/desliga fica em `mods/state.toml`, como a animação a 60 fps: o runtime já
+  lê esse arquivo e o launcher já o grava.
+- Endereços do `nor` (andando / correndo), achados por padrão de instrução, um só
+  par por versão e com as mesmas máscaras:
+
+| Versão | Andando | Correndo |
+|---|---|---|
+| USA | 0x80072654 | 0x800727FC |
+| Europe | 0x80072A04 | 0x80072BD4 |
+| France | 0x8007298C | 0x80072B54 |
+| Germany | 0x80072A6C | 0x80072C34 |
+| Italy | 0x80072A54 | 0x80072C1C |
+| Spain | 0x80072AA8 | 0x80072C70 |
+| Japan | 0x80070FD4 | 0x8007117C |
+
+- Medido no jogo (unidades por quadro, direção Esquerda, a partir de um save state):
+
+| Versão | Opção desligada: direção / + correr | Opção ligada: direção / + correr |
+|---|---|---|
+| USA | 19 / 42 | 43 / 19 |
+| Europe | 23 / 43 | 41 / 23 |
+| Japan | 19 / 37 | 37 / 18 |
+
+- Ao soltar a direção o personagem volta ao modo 4. Na USA, o menu abre e fecha parado
+  e correndo, e examinar funciona parado, igual com a opção ligada e desligada. France,
+  Germany, Italy e Spain: só casamento de padrão, sem teste em jogo.
+
 ## Outras versões (Europe, France, Germany, Italy, Spain, Japan)
 
 Análise dos 24 discos (2026-12-15). Cada versão tem um EXE só, igual nos seus

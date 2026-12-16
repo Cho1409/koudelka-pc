@@ -40,8 +40,9 @@ known_crc32 = [
 seeds = "seeds/ghidra_funcs.txt"
 out_dir = "build/generated/game"
 strict = true
-# Stores the cheat engine (src/cheats.c) can redirect: the two code cheats.
-mod_instruction_sites = ["0x8008AFB4", "0x800621CC"]
+# Instructions plugins hook: the two code-cheat stores (src/cheats.c) and the two
+# reads of the held buttons in the player handlers (src/auto_run.c).
+mod_instruction_sites = ["0x8008AFB4", "0x800621CC", "0x80072654", "0x800727FC"]
 # Functions a plugin may replace natively: the pose clock (src/smooth_animation.c, 60 fps).
 mod_function_entry_funcs = ["0x80041C18"]
 
