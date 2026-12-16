@@ -341,6 +341,13 @@ disco 1.
 | Spain | 0x800D1F18 | 0x55EC | 0x80062D5C | 0x800563E4 |
 | Japan | 0x800D044C | 0x53CC | 0x80061260 | 0x800549C8 |
 
+**Testes (2026-12-16, primeira batalha, builds de debug sem janela, nas 7 versões):**
+Quadrado no menu de comandos dá resultado 6 (Wait); no submenu de Action, na escolha de
+casa, em Status e no campo, o plugin não age; a batalha foi vencida usando o botão. Na USA, a
+sequência de resultados do menu (3, 6, 3) é a mesma do Wait escolhido com o cursor, e com
+a opção desligada Quadrado não faz nada. Nessa batalha o menu costuma reabrir logo
+depois do Wait, dos dois jeitos: é do jogo.
+
 ## Memory card e jogo além da abertura
 
 - Cartões em `card1.mcd`/`card2.mcd` (128 KB, formato padrão) na pasta do
