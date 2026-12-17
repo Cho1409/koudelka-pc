@@ -83,7 +83,7 @@ raw.githubusercontent.com para os docs do repo).
   [List Builder](https://recomplauncher.com/achievements/make); o nosso rascunho é
   `docs/achievements/koudelka.json` (eventos em `docs/RE_NOTES.md`, seção
   Conquistas). Teste local: `RL_ACH_TEST=docs\achievements\koudelka.json`.
-  `"retroachievements": true` só se o jogo logar no RA de verdade (não loga).
+  `"retroachievements": true`: o jogo loga no RA em modo casual (só versão USA; login na página Saves do launcher, ver `docs/RE_NOTES.md`, seção Conquistas).
 - **Listagem:** o Adso envia à mão em https://recomplauncher.com/submit?platform=pc;
   nunca envie por ele. Já listado, basta o JSON no próximo release. Para conferir o
   arquivo: no launcher, Settings → Developers → Developer tools → "Add a build".
