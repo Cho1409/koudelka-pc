@@ -240,7 +240,8 @@ Execução sem janela por 5.400 frames (90 s), capturando a cada 300:
   `KoudelkaPC/<VERSION>`. Cheats ligados chamam `rl_ra_hold(1)`; save state, rewind
   e nova sessão chamam `rl_ra_reset()`. Avisos de unlock vão para o OSD
   (`host_osd_push`) e para o log. Teste da biblioteca: `test_ra`; teste real:
-  `ra_check <usuário> <senha> <disco1.cue> psx` (o próprio Adso digita a senha).
+  entrar pela página Saves do launcher (nunca ponha a senha numa linha de comando,
+  que fica no histórico do shell).
 - Ferramentas: `tools/debug/ram.py` (dump/peek/diff da RAM), `drive.py` (botões e
   módulo pelo servidor de debug), `xref.py` (disassembly e referências num dump).
   O exe de debug roda sem janela com `--hidden-window`.

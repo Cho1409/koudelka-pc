@@ -1134,8 +1134,12 @@ static void ra_notice(const rl_ra_notice_t* n, void*) {
     if (n->kind == RL_RA_NOTICE_SIGN_IN_FAILED || n->kind == RL_RA_NOTICE_SIGN_IN_AGAIN ||
         n->kind == RL_RA_NOTICE_SERVER_ERROR)
         g_ra_error = n->text;
-    else if (n->kind == RL_RA_NOTICE_SIGNED_IN)
-        g_ra_error.clear();
+    else if (n->kind == RL_RA_NOTICE_SIGNED_IN) {
+        // The game reads the sign-in from this file: without it, it stays signed out.
+        std::error_code ec;
+        if (fs::exists(P("retroachievements.json"), ec)) g_ra_error.clear();
+        else g_ra_error = T("Signed in, but the sign-in could not be saved in the game folder. Check that it is writable and sign in again.");
+    }
 }
 
 static void ra_start() {
@@ -1177,8 +1181,10 @@ static void ra_section() {
         ImGui::SetNextItemWidth(260);
         bool enter = ImGui::InputText("##ra_pass", g_ra_pass, sizeof g_ra_pass,
                                       ImGuiInputTextFlags_Password | ImGuiInputTextFlags_EnterReturnsTrue);
-        ImGui::BeginDisabled(st == RL_RA_SIGNING_IN || !g_ra_user[0] || !g_ra_pass[0]);
-        if (ImGui::Button(st == RL_RA_SIGNING_IN ? T("Signing in...") : T("Sign in")) || (enter && g_ra_pass[0])) {
+        const bool can_submit = st != RL_RA_SIGNING_IN && g_ra_user[0] && g_ra_pass[0];
+        ImGui::BeginDisabled(!can_submit);
+        bool clicked = ImGui::Button(st == RL_RA_SIGNING_IN ? T("Signing in...") : T("Sign in"));
+        if (can_submit && (clicked || enter)) {
             g_ra_error.clear();
             rl_ra_login(g_ra_user, g_ra_pass);
             memset(g_ra_pass, 0, sizeof g_ra_pass);  // never kept
@@ -1191,7 +1197,14 @@ static void ra_section() {
     } else {
         ImGui::TextColored(OKC, T("Signed in as %s"), rl_ra_user());
         ImGui::SameLine();
-        if (ImGui::Button(T("Sign out"))) { rl_ra_logout(); g_ra_error.clear(); }
+        if (ImGui::Button(T("Sign out"))) {
+            rl_ra_logout();
+            std::error_code ec;
+            if (fs::exists(P("retroachievements.json"), ec))
+                g_ra_error = T("Signed out here, but retroachievements.json could not be deleted from the game folder. Delete it by hand.");
+            else
+                g_ra_error.clear();
+        }
     }
     if (st != RL_RA_OFF) {
         if (installed_region() != 0)
