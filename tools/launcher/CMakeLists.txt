@@ -42,6 +42,10 @@ set(INSTALL_STATIC_LIBS OFF CACHE BOOL "" FORCE)
 add_subdirectory("${KOUDELKA_ROOT}/third_party/libchdr" libchdr EXCLUDE_FROM_ALL)
 target_link_libraries(KoudelkaLauncher PRIVATE chdr-static)
 target_compile_definitions(KoudelkaLauncher PRIVATE KD_WITH_CHD=1)
+# RetroAchievements (casual): sign-in on the Saves page; the game itself plays the set.
+set(RL_ACH_RETROACHIEVEMENTS ON CACHE BOOL "" FORCE)
+add_subdirectory("${KOUDELKA_ROOT}/third_party/RecompAchievements/sdk" rl_achievements EXCLUDE_FROM_ALL)
+target_link_libraries(KoudelkaLauncher PRIVATE rl_achievements)
 set_target_properties(KoudelkaLauncher PROPERTIES OUTPUT_NAME "Koudelka Launcher")
 
 # git.exe falso do pacote do jogador (ver src/nogit.c).

@@ -52,6 +52,8 @@ memcards/
 *.mcd
 *.log
 overlay_captures.json
+# Login do RetroAchievements (token): nunca no repositório
+retroachievements.json
 
 # Editores / SO
 .vs/

@@ -225,6 +225,23 @@ Execução sem janela por 5.400 frames (90 s), capturando a cada 300:
   discos 2 a 4 e níveis 20 e 40. Detecção do load e endereços do grupo conferidos.
 - Título no disco 4: START abre NEW GAME/CONTINUE; X sozinho começa um jogo novo.
   No campo, o nome da sala bloqueia o andar até apertar X.
+- **RetroAchievements (casual, issue #20):** desde dez/2026 o RA aceita recomps sem
+  aprovação, só em casual, com o set original e User-Agent próprio. A parte RA da
+  mesma biblioteca (`-DRL_ACH_RETROACHIEVEMENTS=ON`, rcheevos embutido, WinHTTP)
+  roda no mesmo `rl_ach_frame()` e no mesmo leitor de RAM (mapa do rcheevos para
+  PS1). Set: [jogo 11369](https://retroachievements.org/game/11369), 110 conquistas.
+  Hashes aceitos só da versão USA, um por disco (o nome do EXE no `SYSTEM.CNF` muda
+  de disco para disco): disco 1 `5b5b52b6...`, 2 `05199419...`, 3 `f2c12496...`,
+  4 `2fb99639...` (completos em `src/achievements.c`). Como o recompilador já confere
+  o EXE, o plugin passa o hash do disco montado no início (`rl_ra_load_game_hash`),
+  sem ler a imagem (CHD não teria leitor). Login na página Saves do launcher: a
+  biblioteca guarda `retroachievements.json` (usuário e token, nunca a senha) na
+  pasta do jogo, e o jogo lê de lá; sem esse arquivo não há rede. User-Agent
+  `KoudelkaPC/<VERSION>`. Cheats ligados chamam `rl_ra_hold(1)`; save state, rewind
+  e nova sessão chamam `rl_ra_reset()`. Avisos de unlock vão para o OSD
+  (`host_osd_push`) e para o log. Teste da biblioteca: `test_ra`; teste real:
+  entrar pela página Saves do launcher (nunca ponha a senha numa linha de comando,
+  que fica no histórico do shell).
 - Ferramentas: `tools/debug/ram.py` (dump/peek/diff da RAM), `drive.py` (botões e
   módulo pelo servidor de debug), `xref.py` (disassembly e referências num dump).
   O exe de debug roda sem janela com `--hidden-window`.

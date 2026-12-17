@@ -229,6 +229,21 @@ const Row kRows[] = {
 {"Restore failed.", "Falha ao restaurar.", "復元に失敗しました。", "Не удалось восстановить.", "恢复失败。"},
 {"Backup restored.", "Backup restaurado.", "バックアップを復元しました。", "Копия восстановлена.", "备份已恢复。"},
 
+// ---- RetroAchievements (página Saves)
+{"RetroAchievements is not available in this build.", "O RetroAchievements não está disponível nesta versão.", "このビルドでは RetroAchievements を利用できません。", "RetroAchievements недоступен в этой сборке.", "此版本不支持 RetroAchievements。"},
+{"Sign in with your RetroAchievements account to earn its Koudelka achievements while you play. Your password is not kept: only a sign-in token, in the game folder.", "Entre com sua conta do RetroAchievements para ganhar as conquistas de Koudelka de lá enquanto joga. Sua senha não é guardada: só um token de acesso, na pasta do jogo.", "RetroAchievements のアカウントでサインインすると、プレイ中に Koudelka の実績を獲得できます。パスワードは保存されません。保存されるのはサインイン用トークンだけで、ゲームのフォルダーに置かれます。", "Войдите в свою учётную запись RetroAchievements, чтобы получать её достижения Koudelka во время игры. Пароль не сохраняется: в папке игры хранится только токен входа.", "使用 RetroAchievements 账号登录，即可在游戏中获得其 Koudelka 成就。不会保存密码，只在游戏文件夹中保存登录令牌。"},
+{"User name", "Usuário", "ユーザー名", "Имя пользователя", "用户名"},
+{"Password", "Senha", "パスワード", "Пароль", "密码"},
+{"Sign in", "Entrar", "サインイン", "Войти", "登录"},
+{"Signing in...", "Entrando...", "サインイン中...", "Вход...", "正在登录..."},
+{"Create an account", "Criar uma conta", "アカウントを作成", "Создать учётную запись", "创建账号"},
+{"Signed in as %s", "Conectado como %s", "%s としてサインイン中", "Вы вошли как %s", "已登录：%s"},
+{"Sign out", "Sair", "サインアウト", "Выйти", "退出登录"},
+{"RetroAchievements only has achievements for the USA release.", "O RetroAchievements só tem conquistas para a versão USA.", "RetroAchievements の実績があるのは USA 版だけです。", "Достижения RetroAchievements есть только для версии USA.", "RetroAchievements 仅为美版提供成就。"},
+{"Casual mode: RetroAchievements allows recomps in casual mode only. Unlocks show in the game and on your RetroAchievements profile. Cheats pause it.", "Modo casual: o RetroAchievements só aceita recomps no modo casual. As conquistas aparecem no jogo e no seu perfil do RetroAchievements. Cheats ligados pausam a contagem.", "カジュアルモード：RetroAchievements がリコンプに認めているのはカジュアルモードだけです。解除した実績はゲーム内と RetroAchievements のプロフィールに表示されます。チートを使うと一時停止します。", "Обычный режим: RetroAchievements разрешает рекомпиляциям только обычный (casual) режим. Полученные достижения видны в игре и в вашем профиле RetroAchievements. Читы приостанавливают их.", "休闲模式：RetroAchievements 只允许重编译版本使用休闲模式。解锁的成就会显示在游戏中和你的 RetroAchievements 个人资料里。开启作弊码时会暂停。"},
+{"Signed in, but the sign-in could not be saved in the game folder. Check that it is writable and sign in again.", "Conectado, mas não deu para salvar o login na pasta do jogo. Confira se ela aceita gravação e entre de novo.", "サインインしましたが、ゲームフォルダーにサインイン情報を保存できませんでした。書き込み可能か確認して、もう一度サインインしてください。", "Вход выполнен, но сохранить его в папке игры не удалось. Проверьте, что в неё можно записывать, и войдите снова.", "已登录，但无法在游戏文件夹中保存登录信息。请确认该文件夹可写入，然后重新登录。"},
+{"Signed out here, but retroachievements.json could not be deleted from the game folder. Delete it by hand.", "Você saiu aqui, mas não deu para apagar o retroachievements.json da pasta do jogo. Apague-o manualmente.", "ここではサインアウトしましたが、ゲームフォルダーの retroachievements.json を削除できませんでした。手動で削除してください。", "Здесь вы вышли, но удалить retroachievements.json из папки игры не удалось. Удалите его вручную.", "已在此处退出登录，但无法删除游戏文件夹中的 retroachievements.json。请手动删除。"},
+{"Achievement list", "Lista de conquistas", "実績リスト", "Список достижений", "成就列表"},
 // ---- gráficos
 {"Resolution, window and filters. Changes apply the next time the game starts.", "Resolução, janela e filtros. As mudanças valem na próxima vez que o jogo abrir.",
  "解像度、ウィンドウ、フィルター。変更は次回のゲーム起動時に反映されます。", "Разрешение, окно и фильтры. Изменения вступят в силу при следующем запуске игры.",

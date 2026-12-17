@@ -24,11 +24,22 @@
  *
  * Test without the launcher: set RL_ACH_TEST to the list file
  * (docs/achievements/koudelka.json); unlocks are written to the console and to
- * rl_achievements_test.log. See docs/RE_NOTES.md, section Achievements. */
+ * rl_achievements_test.log. See docs/RE_NOTES.md, section Achievements.
+ *
+ * RetroAchievements (casual) runs next to it through the same library and the
+ * same memory reader: the player signs in once in the launcher (Saves page),
+ * which leaves retroachievements.json (user name and token, never the
+ * password) next to the executable. Only the USA release has a set there; the
+ * game is identified by the RetroAchievements fingerprint of the disc in the
+ * drive (the EXE is checked by the recompiler, so the copy is known). Cheats
+ * pause it; a save state or rewind load resets half-done rules. */
 
 #include "mod_plugins.h"
 
 #include <rl_achievements.h>
+#include <rl_retroachievements.h>
+
+#include "host_osd.h"
 
 #include "koudelka_region.h"
 
@@ -45,6 +56,10 @@
 #endif
 
 #define KA_PLUGIN_ID "slus-01051.achievements"
+
+#ifndef KOUDELKA_VERSION
+#define KOUDELKA_VERSION "0.0.0"
+#endif
 
 /* cheats.c: number of cheats turned on in cheats.txt. */
 int koudelka_cheats_on(void);
@@ -410,9 +425,112 @@ static void ka_update_timer(void)
     s_timer_valid = 1;
 }
 
+/* ---- RetroAchievements (casual) --------------------------------------- */
+
+/* Fingerprints RetroAchievements lists for Koudelka (game 11369), one per
+ * disc of the USA release (Redump). Other releases have no set there. */
+static const char *const k_ra_usa_hashes[4] = {
+    "5b5b52b6b96e0a0332d5847ef01dcb93", /* Disc 1, SLUS-01051 */
+    "0519941953534ff6b4fabe0839046dbd", /* Disc 2, SLUS-01100 */
+    "f2c124961ad4a86863f49d519d3752c1", /* Disc 3, SLUS-01101 */
+    "2fb9963960b3671050ab3dedd992a805", /* Disc 4, SLUS-01102 */
+};
+
+static int s_ra_tried;     /* looked at the release and the sign-in once */
+static int s_ra_on;        /* rl_ra_enable worked */
+static int s_ra_loaded;    /* the game's fingerprint was given */
+static int s_ra_held = -1; /* last rl_ra_hold value */
+
+static void ka_ra_notice(const rl_ra_notice_t *n, void *ud)
+{
+    (void)ud;
+    char line[320];
+    int ms = 3000;
+    switch (n->kind) {
+    case RL_RA_NOTICE_UNLOCK:
+        snprintf(line, sizeof line, "RetroAchievements: %s (%u) - %s", n->title, (unsigned)n->points, n->text);
+        ms = 5000;
+        break;
+    case RL_RA_NOTICE_COMPLETED:
+        snprintf(line, sizeof line, "RetroAchievements: %s", n->title);
+        ms = 6000;
+        break;
+    case RL_RA_NOTICE_GAME_READY:
+    case RL_RA_NOTICE_SIGN_IN_AGAIN:
+    case RL_RA_NOTICE_SERVER_ERROR:
+    case RL_RA_NOTICE_DISCONNECTED:
+    case RL_RA_NOTICE_RECONNECTED:
+        snprintf(line, sizeof line, "RetroAchievements: %s", n->text);
+        break;
+    case RL_RA_NOTICE_PROGRESS:
+        snprintf(line, sizeof line, "RetroAchievements: %s %s", n->title, n->text);
+        ms = 2000;
+        break;
+    default: /* signed in, not found, challenges: log only */
+        line[0] = 0;
+        break;
+    }
+    fprintf(stdout, "koudelka retroachievements: [%d] %s | %s\n", n->kind, n->title, n->text);
+    fflush(stdout);
+    if (line[0]) host_osd_push(line, ms);
+}
+
+/* Folder of the executable in UTF-8 (the library opens its files as UTF-8),
+ * with the trailing separator. */
+static int ka_exe_dir_utf8(char *out, size_t cap)
+{
+#if defined(_WIN32)
+    wchar_t exe[MAX_PATH];
+    DWORD n = GetModuleFileNameW(NULL, exe, MAX_PATH);
+    if (n == 0 || n >= MAX_PATH) return 0;
+    wchar_t *slash = wcsrchr(exe, L'\\');
+    if (!slash) return 0;
+    slash[1] = 0;
+    return WideCharToMultiByte(CP_UTF8, 0, exe, -1, out, (int)cap, NULL, NULL) > 0;
+#else
+    return ka_path_next_to_exe("", out, cap);
+#endif
+}
+
+static void ka_ra_start(const KoudelkaRegion *r)
+{
+    if (strcmp(r->id, "usa") != 0 || !rl_ra_available()) return;
+    char dir[4096];
+    if (!ka_exe_dir_utf8(dir, sizeof dir)) return;
+    /* retroachievements.json there: the launcher's sign-in. Without it the
+     * library stays signed out and sends nothing. */
+    rl_ra_set_data_dir(dir);
+    rl_ra_on_notice(ka_ra_notice, NULL);
+    s_ra_on = rl_ra_enable("KoudelkaPC", KOUDELKA_VERSION);
+    fprintf(stdout, "koudelka retroachievements: %s\n", s_ra_on ? rl_ra_user_agent() : "not enabled");
+    fflush(stdout);
+}
+
+static void ka_ra_vblank(void)
+{
+    if (!s_ra_tried) {
+        const KoudelkaRegion *r = koudelka_region();
+        if (!r) return;
+        s_ra_tried = 1;
+        ka_ra_start(r);
+    }
+    if (!s_ra_on) return;
+    if (!s_ra_loaded) {
+        const int disc = psx_mod_mounted_disc();
+        rl_ra_load_game_hash(k_ra_usa_hashes[disc >= 1 && disc <= 4 ? disc - 1 : 0]);
+        s_ra_loaded = 1;
+    }
+    const int hold = koudelka_cheats_on() > 0;
+    if (hold != s_ra_held) {
+        rl_ra_hold(hold);
+        s_ra_held = hold;
+    }
+}
+
 static void ka_vblank(void)
 {
     if (!psx_mod_game_started()) return;
+    ka_ra_vblank();
     if (!s_r) {
         const KoudelkaRegion *r = koudelka_region();
         if (!r) return;
@@ -446,6 +564,7 @@ static void ka_vblank(void)
 static void ka_savestate_loaded(void)
 {
     rl_ach_casual("save_state");
+    if (s_ra_on) rl_ra_reset();
     /* Guest RAM changed behind the game: what is true now was not earned live. */
     ka_forget_seen();
     s_timer_valid = 0;
@@ -469,6 +588,8 @@ static void ka_activate(void)
     fprintf(stdout, "koudelka achievements: %s\n",
             connected ? "connected to RecompLauncher" : "not started by RecompLauncher");
     fflush(stdout);
+    /* A new session restarts the game: half-done RetroAchievements rules too. */
+    if (s_ra_on) rl_ra_reset();
 }
 
 PSX_MOD_CONSTRUCTOR(register_koudelka_achievements)

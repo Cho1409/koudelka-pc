@@ -48,7 +48,7 @@ jobs:
         with:
           submodules: false
       - name: Submodules needed here (not psxrecomp)
-        run: git submodule update --init --depth 1 third_party/libchdr recomp-ui
+        run: git submodule update --init --depth 1 third_party/libchdr recomp-ui third_party/RecompAchievements
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"

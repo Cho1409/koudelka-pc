@@ -29,8 +29,8 @@ pedir de novo; quando pedir, siga os passos abaixo.
 | `claude` | Pronta para o Claude trabalhar (some aos de cima) |
 
 Decisões já tomadas, para não reabrir: widescreen no campo descartado
-(cenários 4:3; batalhas em pesquisa, issues #19 e #23); `"retroachievements": true`
-só se o jogo logar no RA de verdade; nada de distribuir dados do jogo.
+(cenários 4:3; batalhas em pesquisa, issues #19 e #23); RetroAchievements
+só em casual e só na versão USA (issue #20, PR 22); nada de distribuir dados do jogo.
 
 ## Responder
 
