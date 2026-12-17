@@ -82,5 +82,6 @@ cheats.txt
 
 # Saídas do launcher na pasta do jogo
 reports/
+!docs/reports/
 KoudelkaPC_log*.txt
 __pycache__/
