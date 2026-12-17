@@ -1519,6 +1519,17 @@ static void page_controls() {
     ImGui::SameLine();
     if (ImGui::Button(T("Restore default controller"))) restore_file("input.ini", g_pad);
 
+    section("Battle");
+    label("Wait button");
+    {
+        // Pacote slus-01051.battle-wait (src/battle_wait.c), ligado por padrão; guardado em mods/state.toml.
+        bool found = false, dirty = false;
+        int wait = g_mods.get_enabled("slus-01051.battle-wait", "battle-wait", &found) || !found ? 1 : 0;
+        combo_int("##bwait", &wait, {"Off", "Square"}, &dirty);
+        if (dirty) g_mods.set_enabled("slus-01051.battle-wait", "battle-wait", wait == 1);
+    }
+    help("With the battle command menu open, Square (X on an Xbox controller) picks Wait without moving the cursor.");
+
     section("Game hotkeys");
     para(T("Keys that work while playing. Click to change (Ctrl, Alt and Shift combinations work), right-click to leave "
            "a hotkey unbound."), MUTED);

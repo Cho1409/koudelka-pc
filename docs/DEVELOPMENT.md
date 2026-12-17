@@ -50,7 +50,7 @@ inicia o jogo com `--no-launcher --disc <disco>`. Páginas:
 | Saves | Lista os saves dos memory cards, backup, restauração e importação (.mcr/.mcd/.gme/.vmp...); lista e apaga save states; liga o rewind | `saves/*.mcd`, `saves/backups/`, `saves/<bios>/state_*.pst`, `settings.toml` `[video] rewind*` |
 | Gráficos | Renderizador, janela, VSync, resolução interna, PGXP, filtros, CRT e chaves dos pacotes HD | `settings.toml` `[video]` |
 | Som | Volume e áudio aprimorado (SPU HQ) | `settings.toml` `[audio]` |
-| Controles | Teclado e controle, com captura de tecla/botão; zona morta; atalhos do jogo; velocidade e modo do avanço rápido | `keybinds.ini`, `input.ini`, `config.ini` `[KeyMap]`, `settings.toml` `[hotkeys]` |
+| Controles | Teclado e controle, com captura de tecla/botão; zona morta; botão de esperar na batalha; atalhos do jogo; velocidade e modo do avanço rápido | `keybinds.ini`, `input.ini`, `mods/state.toml` (`slus-01051.battle-wait`), `config.ini` `[KeyMap]`, `settings.toml` `[hotkeys]` |
 | Cheats | Códigos GameShark da versão americana, aplicados pelo jogo | `cheats.txt` |
 | Mods | Liga e desliga os pacotes de `mods/bundled` e `mods/installed` | `mods/state.toml` |
 | Pacotes HD | Extrai e amplia os cenários e vídeos dos discos selecionados em Discos | `mods/texture-packs/SLUS-01051/`, `fmv_hd/` |

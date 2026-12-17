@@ -1,0 +1,39 @@
+format_version = 5
+id = "slus-01051.battle-wait"
+version = "1.0.0"
+name = "Wait Button in Battle"
+resolver = "declarative"
+save_compatibility = "shared"
+
+# One target per release (koudelka_region.h); disc 1 serial = game id.
+[[target]]
+game_id = "SLUS-01051"
+
+[[target]]
+game_id = "SLES-02897"
+
+[[target]]
+game_id = "SLES-02898"
+
+[[target]]
+game_id = "SLES-02899"
+
+[[target]]
+game_id = "SLES-02900"
+
+[[target]]
+game_id = "SLES-02901"
+
+[[target]]
+game_id = "SLPS-02460"
+
+[[feature]]
+id = "battle-wait"
+name = "Wait on Square in Battle"
+description = "With the battle command menu open, Square picks Wait right away. The game's own menu does not use Square there."
+group = "Gameplay"
+default_enabled = true
+
+[[plugin]]
+feature = "battle-wait"
+id = "slus-01051.battle-wait"
